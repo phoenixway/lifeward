@@ -1,0 +1,48 @@
+package app.john.clinical.model
+
+data class JournalEntry(
+    val id: String,
+    val caseId: String,
+    val occurredAt: Long,
+    val title: String,
+    val markdown: String,
+    val challengeId: String? = null,
+    val formerChallengeTitle: String? = null,
+    val tags: List<String>? = null,
+)
+
+fun Workspace.caseJournal(caseId: String): List<JournalEntry> =
+    journalEntries.filter { it.caseId == caseId }.sortedByDescending(JournalEntry::occurredAt)
+
+fun Workspace.challengeJournal(challenge: ClinicalChallenge): List<JournalEntry> =
+    caseJournal(challenge.caseId).filter { it.challengeId == challenge.id }
+
+fun Workspace.journalChallengeTitle(entry: JournalEntry): String? =
+    challenges.find { it.caseId == entry.caseId && it.id == entry.challengeId }?.title
+        ?: entry.formerChallengeTitle
+
+fun Workspace.saveJournalEntry(entry: JournalEntry): Workspace {
+    if (entry.markdown.isBlank() || cases.none { it.id == entry.caseId }) return this
+    val index = journalEntries.indexOfFirst { it.id == entry.id }
+    val saved = entry.copy(title = entry.title.trim())
+    if (index == -1) {
+        if (entry.challengeId != null && challenges.none { it.id == entry.challengeId && it.caseId == entry.caseId }) {
+            return this
+        }
+        return copy(journalEntries = journalEntries + saved)
+    }
+    val current = journalEntries[index]
+    if (current.caseId != entry.caseId) return this
+    return copy(journalEntries = journalEntries.toMutableList().apply {
+        this[index] = current.copy(tags = saved.tags, title = saved.title, markdown = saved.markdown, occurredAt = saved.occurredAt)
+    })
+}
+
+fun Workspace.deleteJournalEntry(caseId: String, id: String): Workspace =
+    copy(journalEntries = journalEntries.filterNot { it.caseId == caseId && it.id == id })
+
+internal val journalTag = Regex("""(?<![\p{L}\p{M}\p{N}_#])#([\p{L}\p{M}\p{N}_-]+)""")
+
+internal fun JournalEntry.allTags() =
+    (tags.orEmpty() + journalTag.findAll(markdown).map { it.groupValues[1] })
+        .map { it.lowercase() }.distinct()
