@@ -18,6 +18,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     compileOptions {
@@ -26,6 +27,13 @@ android {
     }
 
     buildFeatures { compose = true }
+
+    if (providers.gradleProperty("cloudPreview").isPresent) {
+        buildTypes.getByName("debug") {
+            applicationIdSuffix = ".preview"
+            manifestPlaceholders["appLabel"] = "John App Preview"
+        }
+    }
 
     if (!releasePassword.isNullOrEmpty()) {
         val localRelease = signingConfigs.create("localRelease") {
