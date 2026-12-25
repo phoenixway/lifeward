@@ -19,6 +19,28 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 @Composable
+private fun CaseStatusMenu(case: ClinicalCase, change: ChangeWorkspace) {
+    var expanded by remember(case.id) { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Text(case.status?.let { "Статус кейсу: ${it.label}" } ?: "Статус не вибрано")
+            Icon(Icons.Default.ArrowDropDown, "Змінити статус кейсу")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            CaseStatus.entries.forEach { status ->
+                DropdownMenuItem(
+                    text = { Text(status.label) },
+                    onClick = {
+                        expanded = false
+                        change({ it.updateCaseStatus(case.id, status) }, {})
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun BoardScreen(
     data: Workspace,
     case: ClinicalCase,
@@ -29,6 +51,7 @@ internal fun BoardScreen(
     export: () -> Unit,
     openNotes: () -> Unit,
     openJournal: () -> Unit,
+    openSituation: () -> Unit,
     themeLabel: String,
     toggleTheme: () -> Unit,
     modifier: Modifier = Modifier,
@@ -68,7 +91,8 @@ internal fun BoardScreen(
         }
     }
     Column(modifier) {
-        CaseTopBar(case.patient, close, edit, export, openNotes, openJournal, themeLabel, toggleTheme)
+        CaseTopBar(case.patient, close, edit, export, openNotes, openJournal, openSituation, themeLabel, toggleTheme)
+        CaseStatusMenu(case, change)
         HorizonFilter(filter) {
             filter = it
             if (it != null) horizon = it

@@ -40,7 +40,9 @@ internal fun WorkspaceScreen(
     var journalCaseId by rememberSaveable { mutableStateOf<String?>(null) }
     val notesCase = workspace.cases.find { it.id == notesCaseId }
     val journalCase = workspace.cases.find { it.id == journalCaseId }
-    val casePageOpen = notesCase != null || journalCase != null
+    var situationId by rememberSaveable { mutableStateOf<String?>(null) }
+    val situation = workspace.cases.find { it.id == situationId }
+    val casePageOpen = situation != null || notesCase != null || journalCase != null
     val openNotes: (ClinicalCase) -> Unit = { notesCaseId = it.id }
     val active = workspace.activeCase
     val challenge = workspace.challenges.find { it.id == challengeId && it.caseId == active?.id }
@@ -77,6 +79,23 @@ internal fun WorkspaceScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val page = Modifier.widthIn(max = 640.dp).fillMaxSize()
             when {
+                situation != null -> {
+                    val close = { situationId = null }
+                    app.john.clinical.ui.markdown.MarkdownDocumentEditor(
+                        editorTitle = "Модель ситуації",
+                        initialTitle = "",
+                        initialMarkdown = situation.situationModel.orEmpty(),
+                        titleRequired = false,
+                        deleteLabel = "",
+                        back = close,
+                        save = { _, body ->
+                            change({ it.updateSituation(situation.id, body) }, close)
+                        },
+                        delete = null,
+                        modifier = page,
+                        bodyOnly = true,
+                    )
+                }
                 journalCase != null -> JournalScreen(workspace, journalCase, change, { journalCaseId = null }, copyMarkdown, page)
                 notesCase != null -> CaseNotesScreen(workspace, notesCase, change, { notesCaseId = null }, page)
                 challenge != null -> ChallengeScreen(
@@ -94,6 +113,7 @@ internal fun WorkspaceScreen(
                         workspace, active, change, open = { challengeId = it.id },
                         close = showCases, edit = { caseDialog = active.id }, export = { export(active) },
                         openNotes = { openNotes(active) },
+                        openSituation = { situationId = active.id },
                         openJournal = { journalCaseId = active.id },
                         themeLabel = if (dark) "Світла тема" else "Темна тема", toggleTheme = toggleTheme,
                         modifier = page,

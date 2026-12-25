@@ -27,6 +27,7 @@ internal fun MarkdownInput(
     modifier: Modifier = Modifier,
     suggestions: List<String>? = null,
     fillHeight: Boolean = false,
+    showToolbar: Boolean = true,
 ) {
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onChange)
@@ -37,7 +38,7 @@ internal fun MarkdownInput(
     var field by remember { mutableStateOf<EditText?>(null) }
 
     Column(modifier) {
-        MarkdownToolbar(enabled = field != null) { format ->
+        if (showToolbar) MarkdownToolbar(enabled = field != null) { format ->
             field?.let { format.applyTo(it) }
         }
         var cursor by remember { mutableIntStateOf(-1) }

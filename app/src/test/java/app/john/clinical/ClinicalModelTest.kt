@@ -7,6 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ClinicalModelTest {
+    @Test
+    fun situationBelongsToOneCaseAndSurvivesExportAndReload() {
+        val data = singleCase.addCase("Б", "").updateSituation(caseId, "**Стан**")
+        val restored = WorkspaceCodec.decode(WorkspaceCodec.encode(data))
+        assertNull(restored.activeCase!!.situationModel)
+        val case = restored.cases.first { it.id == caseId }
+        assertEquals("**Стан**", case.situationModel)
+        assertTrue(restored.exportMarkdown(case).contains("## Модель ситуації"))
+        assertNull(restored.updateSituation(caseId, "").selectCase(caseId).activeCase!!.situationModel)
+    }
+
     private val time = 1_800_000_000_000L
     private val singleCase = Workspace().addCase("Пацієнт A", "Базові відомості")
     private val caseId = singleCase.activeCase!!.id
@@ -176,7 +187,7 @@ class ClinicalModelTest {
 
         val export = data.exportMarkdown(draft, time)
         assertTrue(export.startsWith("# Оновлений \\#1\n"))
-        assertTrue(export.contains("- Горизонт реагування: День"))
+        assertTrue(export.contains("- Горизонт реагування: 10 годин"))
         assertTrue(export.contains("- Статус: Потребує планування"))
         assertTrue(export.contains("- Негайне реагування: так"))
         assertTrue(export.contains("- Наступний перегляд:"))

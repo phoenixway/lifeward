@@ -28,6 +28,14 @@ data class Workspace(
     fun editCase(id: String, patient: String, notes: String) =
         copy(cases = cases.map { if (it.id == id) it.copy(patient = patient.trim(), notes = notes.trim()) else it })
 
+    fun updateCaseStatus(id: String, status: CaseStatus) =
+        copy(cases = cases.map { if (it.id == id) it.copy(status = status) else it })
+
+    fun updateSituation(id: String, body: String) =
+        copy(cases = cases.map { case ->
+            if (case.id == id) case.copy(situationModel = body.takeUnless { it.isBlank() }) else case
+        })
+
     fun selectCase(id: String) =
         if (cases.any { it.id == id && it.archivedAt == null }) copy(activeCaseId = id) else this
 

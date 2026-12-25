@@ -1,6 +1,6 @@
 package app.john.clinical.model
 
-enum class Horizon(val label: String) { HOUR("Година"), DAY("День"), LATER("Далі") }
+enum class Horizon(val label: String) { HOUR("Година"), DAY("10 годин"), LATER("Далі") }
 enum class Status(val label: String) {
     NEEDS_PLANNING("Потребує планування"),
     PENDING("Очікує виконання"),
@@ -9,11 +9,20 @@ enum class Status(val label: String) {
 }
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class CaseStatus(val label: String) {
+    REVIEW("Потрібно переглянути модель ситуації"),
+    PLAN("Потрібно розробити план дій"),
+    EXECUTION("Виконання"),
+    MONITORING("Спостереження"),
+}
+
 data class ClinicalCase(
     val id: String,
     val patient: String,
     val notes: String,
     val archivedAt: Long? = null,
+    val situationModel: String? = null,
+    val status: CaseStatus? = null,
 )
 
 data class ClinicalChallenge(
@@ -29,6 +38,7 @@ data class ClinicalChallenge(
     val response: String = "",
     val reviewAt: Long? = null,
     val deferredUntil: Long? = null,
+    val situationModel: String? = null,
 ) {
     fun isDeferred(now: Long) = !immediate && (deferredUntil ?: Long.MIN_VALUE) > now
 }

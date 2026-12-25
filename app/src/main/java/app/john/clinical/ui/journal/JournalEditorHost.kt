@@ -46,6 +46,7 @@ internal fun JournalEditorHost(
                 .entries.sortedByDescending { it.value }.map { it.key }
         }
         MarkdownDocumentEditor(
+            useSaveIcon = true,
             suggestions = popular,
             editorTitle = if (entry == null) "Новий запис" else "Запис журналу",
             initialTitle = entry?.title.orEmpty(),

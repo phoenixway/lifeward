@@ -12,12 +12,18 @@ import app.john.clinical.ui.markdown.MarkdownInput
 import app.john.clinical.ui.markdown.MarkdownPreview
 
 @Composable
-internal fun ChallengeResponse(response: String, preview: Boolean, togglePreview: () -> Unit, edit: (String) -> Unit) {
+internal fun ChallengeMarkdown(
+    label: String,
+    body: String,
+    preview: Boolean,
+    togglePreview: () -> Unit,
+    edit: (String) -> Unit,
+) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Відповідь · Markdown", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text("$label · Markdown", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             TextButton(onClick = {
                 focus.clearFocus()
                 keyboard?.hide()
@@ -26,10 +32,10 @@ internal fun ChallengeResponse(response: String, preview: Boolean, togglePreview
         }
         if (preview) {
             Surface(shape = MaterialTheme.shapes.small) {
-                MarkdownPreview(response.ifBlank { "Відповідь порожня" }, Modifier.fillMaxWidth().padding(12.dp))
+                MarkdownPreview(body.ifBlank { "$label порожня" }, Modifier.fillMaxWidth().padding(12.dp))
             }
         } else {
-            MarkdownInput(response, edit, Modifier.fillMaxWidth())
+            MarkdownInput(body, edit, Modifier.fillMaxWidth())
         }
     }
 }

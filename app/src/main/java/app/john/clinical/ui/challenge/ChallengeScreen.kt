@@ -24,7 +24,7 @@ import app.john.clinical.ui.notes.NoteEditorHost
 import app.john.clinical.ui.notes.noteRows
 
 private enum class ChallengeTab(val label: String) {
-    ACTIONS("Заходи"), RESPONSE("Відповідь"), NOTES("Нотатки"), DETAILS("Деталі"),
+    ACTIONS("Заходи"), RESPONSE("Відповідь"), MODEL("Модель ситуації"), NOTES("Нотатки"), DETAILS("Деталі"),
 }
 
 @Composable
@@ -72,11 +72,14 @@ private fun ChallengeContent(
             var immediate by rememberSaveable(item.immediate) { mutableStateOf(item.immediate) }
             var response by rememberSaveable(item.response) { mutableStateOf(item.response) }
             var preview by rememberSaveable { mutableStateOf(item.response.isNotBlank()) }
+            var model by rememberSaveable(item.situationModel) { mutableStateOf(item.situationModel.orEmpty()) }
+            var modelPreview by rememberSaveable { mutableStateOf(model.isNotBlank()) }
             var reviewAt by rememberSaveable(item.reviewAt) { mutableStateOf(item.reviewAt) }
             var prompt by rememberSaveable { mutableStateOf<String?>(null) }
             val tabState = rememberSaveableStateHolder()
             val draft = item.copy(
                 title = title, horizon = horizon, status = status, immediate = immediate,
+                situationModel = model.takeUnless { it.isBlank() },
                 response = response, reviewAt = reviewAt,
             )
             val changed = draft != item
@@ -98,7 +101,7 @@ private fun ChallengeContent(
                         copyMarkdown(data.exportMarkdown(draft.copy(title = title.trim().ifBlank { item.title })))
                     }) { Text("Копіювати MD", color = Mint) }
                 }
-                SecondaryTabRow(selectedTabIndex = tab.ordinal) {
+                SecondaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp) {
                     ChallengeTab.entries.forEach { choice ->
                         Tab(
                             selected = tab == choice,
@@ -120,12 +123,17 @@ private fun ChallengeContent(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         when (tab) {
+                            ChallengeTab.MODEL -> item("model") {
+                                ChallengeMarkdown("Модель ситуації", model, modelPreview, { modelPreview = !modelPreview }) {
+                                    model = it
+                                }
+                            }
                             ChallengeTab.NOTES -> {
                                 noteRows(notes, openNote)
                                 challengeJournalRows(data, item, change, copyMarkdown, openEntry, addEntry)
                             }
                             ChallengeTab.RESPONSE -> item("response") {
-                                ChallengeResponse(response, preview, { preview = !preview }) { response = it }
+                                ChallengeMarkdown("Відповідь", response, preview, { preview = !preview }) { response = it }
                             }
                             ChallengeTab.DETAILS -> item("details") {
                                 ChallengeDetails(item, draft, changed, edit = {
@@ -153,6 +161,7 @@ private fun ChallengeContent(
                                 change({ it.editChallenge(item.id) { current ->
                                     current.copy(
                                         title = draft.title, horizon = draft.horizon, status = draft.status,
+                                        situationModel = draft.situationModel,
                                         immediate = draft.immediate, response = draft.response, reviewAt = draft.reviewAt,
                                     )
                                 } }, { focus.clearFocus() })

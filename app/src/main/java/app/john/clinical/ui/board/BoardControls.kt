@@ -11,6 +11,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
@@ -36,6 +38,7 @@ internal fun CaseTopBar(
     export: () -> Unit,
     openNotes: () -> Unit,
     openJournal: () -> Unit,
+    openSituation: () -> Unit,
     themeLabel: String,
     toggleTheme: () -> Unit,
 ) {
@@ -49,6 +52,7 @@ internal fun CaseTopBar(
             color = Color.White, style = MaterialTheme.typography.titleLarge,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         IconButton(onClick = close) { Icon(Icons.Default.Close, "Закрити кейс", tint = Mint) }
+        SituationButton(openSituation)
         IconButton(onClick = openJournal) { Icon(Icons.AutoMirrored.Filled.List, "Журнал кейсу", tint = Mint) }
         Box {
             IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Дії кейсу", tint = Mint) }
@@ -168,6 +172,21 @@ internal fun ChallengeComposer(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun SituationButton(openSituation: () -> Unit) {
+    IconButton(onClick = openSituation) {
+        Canvas(Modifier.size(24.dp).semantics { contentDescription = "Модель ситуації" }) {
+            val top = Offset(size.width / 2, size.height * 0.2f)
+            val left = Offset(size.width * 0.2f, size.height * 0.8f)
+            val right = Offset(size.width * 0.8f, left.y)
+            drawLine(Mint, top, left, 2.dp.toPx())
+            drawLine(Mint, top, right, 2.dp.toPx())
+            drawLine(Mint, left, right, 2.dp.toPx())
+            listOf(top, left, right).forEach { drawCircle(Mint, 4.dp.toPx(), it) }
         }
     }
 }

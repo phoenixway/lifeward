@@ -11,12 +11,19 @@ internal fun String.markdownInline() = replace(Regex("\\s+"), " ").map {
 fun Workspace.exportMarkdown(case: ClinicalCase, now: Long = System.currentTimeMillis()) = buildString {
     appendLine("# ${case.patient.markdownInline()}")
     appendLine()
+    case.status?.let { appendLine("- Статус кейсу: ${it.label}") }
     appendLine("- Стан кейсу: ${if (case.archivedAt == null) "Активний" else "В архіві"}")
     if (case.notes.isNotBlank()) {
         appendLine()
         appendLine("## Базові відомості")
         appendLine()
         appendLine(case.notes)
+    }
+    case.situationModel?.takeIf { it.isNotBlank() }?.let { model ->
+        appendLine()
+        appendLine("## Модель ситуації")
+        appendLine()
+        appendLine(model)
     }
     appendNotes(notesFor(NoteOwner(case.id)), "##")
     val items = caseChallenges(case.id)
@@ -62,6 +69,12 @@ private fun StringBuilder.appendChallengeContent(
     item.reviewAt?.let { appendLine("- Наступний перегляд: ${Instant.ofEpochMilli(it)}") }
     item.deferredUntil?.takeIf { item.status != Status.DONE && item.isDeferred(now) }?.let {
         appendLine("- Відкладено до: ${Instant.ofEpochMilli(it)}")
+    }
+    item.situationModel?.takeIf { it.isNotBlank() }?.let { model ->
+        appendLine()
+        appendLine("$heading Модель ситуації")
+        appendLine()
+        appendLine(model)
     }
     if (item.response.isNotBlank()) {
         appendLine()
