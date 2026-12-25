@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
@@ -72,10 +73,14 @@ data class WorkspaceUi(
     val workspace: Workspace? = null,
     val loading: Boolean = true,
     val message: String? = null,
+    val transferInProgress: Boolean = false,
+    val pendingImport: Workspace? = null,
+    val restoreCount: Int = 0,
 )
 
 class ClinicalViewModel(application: Application) : AndroidViewModel(application) {
     private val store = ClinicalStore(application)
+    private val resolver = application.contentResolver
     private val lock = Mutex()
     private val mutableUi = MutableStateFlow(WorkspaceUi())
     val ui = mutableUi.asStateFlow()
@@ -98,13 +103,14 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun change(update: (Workspace) -> Workspace, onSaved: () -> Unit = {}) {
+        if (mutableUi.value.transferInProgress || mutableUi.value.pendingImport != null) return
         viewModelScope.launch {
             lock.withLock {
                 val current = mutableUi.value.workspace ?: return@withLock
                 try {
                     val next = update(current)
                     if (next != current) withContext(Dispatchers.IO) { store.save(next) }
-                    mutableUi.value = WorkspaceUi(next, loading = false)
+                    mutableUi.value = mutableUi.value.copy(workspace = next, message = null)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: Exception) {
@@ -112,6 +118,45 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
                     return@withLock
                 }
                 onSaved()
+            }
+        }
+    }
+
+    fun exportBackup(uri: Uri) = transfer("Не вдалося записати резервну копію.") { state ->
+        checkNotNull(resolver.openOutputStream(uri, "wt")).use { output ->
+            WorkspaceBackup.write(checkNotNull(state.workspace), output)
+        }
+        state.copy(message = "Резервну копію збережено")
+    }
+
+    fun previewImport(uri: Uri) = transfer("Не вдалося прочитати файл. Виберіть дійсну копію John App.") { state ->
+        val incoming = checkNotNull(resolver.openInputStream(uri)).use(WorkspaceBackup::read)
+        state.copy(pendingImport = incoming)
+    }
+
+    fun cancelImport() {
+        mutableUi.value = mutableUi.value.copy(pendingImport = null)
+    }
+
+    fun confirmImport() = transfer("Не вдалося відновити дані. Поточну базу збережено.") { state ->
+        val incoming = checkNotNull(state.pendingImport)
+        store.save(incoming)
+        WorkspaceUi(incoming, loading = false, message = "Дані відновлено", restoreCount = state.restoreCount + 1)
+    }
+
+    private fun transfer(error: String, operation: (WorkspaceUi) -> WorkspaceUi) {
+        if (mutableUi.value.transferInProgress) return
+        viewModelScope.launch {
+            lock.withLock {
+                val state = mutableUi.value.copy(message = null)
+                mutableUi.value = state.copy(transferInProgress = true, pendingImport = null)
+                mutableUi.value = try {
+                    withContext(Dispatchers.IO) { operation(state) }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    state.copy(pendingImport = null, message = error)
+                }
             }
         }
     }

@@ -1,5 +1,8 @@
 package app.john.clinical.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class JournalEntry(
     val id: String,
     val caseId: String,

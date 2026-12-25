@@ -1,16 +1,19 @@
 package app.john.clinical.model
 
 import java.util.UUID
+import kotlinx.serialization.Required
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Workspace(
-    val cases: List<ClinicalCase> = emptyList(),
-    val challenges: List<ClinicalChallenge> = emptyList(),
-    val actions: List<ClinicalAction> = emptyList(),
-    val activeCaseId: String? = null,
-    val theme: ThemeMode = ThemeMode.SYSTEM,
-    val notes: List<MarkdownNote> = emptyList(),
-    val journalTagIcons: Map<String, String> = emptyMap(),
-    val journalEntries: List<JournalEntry> = emptyList(),
+    @Required val cases: List<ClinicalCase> = emptyList(),
+    @Required val challenges: List<ClinicalChallenge> = emptyList(),
+    @Required val actions: List<ClinicalAction> = emptyList(),
+    @Required val activeCaseId: String? = null,
+    @Required val theme: ThemeMode = ThemeMode.SYSTEM,
+    @Required val notes: List<MarkdownNote> = emptyList(),
+    @Required val journalTagIcons: Map<String, String> = emptyMap(),
+    @Required val journalEntries: List<JournalEntry> = emptyList(),
 ) {
     val activeCase get() = cases.find { it.id == activeCaseId && it.archivedAt == null }
 

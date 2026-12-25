@@ -1,5 +1,7 @@
 package app.john.clinical.model
 
+import kotlinx.serialization.Serializable
+
 enum class Horizon(val label: String) { HOUR("Година"), DAY("10 годин"), LATER("Далі") }
 enum class Status(val label: String) {
     NEEDS_PLANNING("Потребує планування"),
@@ -16,6 +18,7 @@ enum class CaseStatus(val label: String) {
     MONITORING("Спостереження"),
 }
 
+@Serializable
 data class ClinicalCase(
     val id: String,
     val patient: String,
@@ -25,6 +28,7 @@ data class ClinicalCase(
     val status: CaseStatus? = null,
 )
 
+@Serializable
 data class ClinicalChallenge(
     val id: String,
     val caseId: String,
@@ -43,6 +47,7 @@ data class ClinicalChallenge(
     fun isDeferred(now: Long) = !immediate && (deferredUntil ?: Long.MIN_VALUE) > now
 }
 
+@Serializable
 data class ClinicalAction(
     val id: String,
     val challengeId: String,

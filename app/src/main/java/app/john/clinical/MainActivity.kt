@@ -6,6 +6,7 @@ import app.john.clinical.data.ClinicalViewModel
 import app.john.clinical.ui.Dark
 import app.john.clinical.ui.Light
 import app.john.clinical.ui.WorkspaceScreen
+import app.john.clinical.ui.components.Confirm
 
 import android.content.ClipData
 import android.content.ClipDescription
@@ -21,6 +22,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +60,13 @@ private fun JohnApp(model: ClinicalViewModel = viewModel()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var exportChoiceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let(model::exportBackup)
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        it?.let(model::previewImport)
+    }
     var documentCaseId by rememberSaveable { mutableStateOf<String?>(null) }
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         val case = workspace?.cases?.find { it.id == documentCaseId }
@@ -93,6 +104,39 @@ private fun JohnApp(model: ClinicalViewModel = viewModel()) {
     }
 
     MaterialTheme(colorScheme = if (dark) Dark else Light) {
+        if (backupOpen) {
+            BackupDialog(
+                dismiss = { backupOpen = false },
+                export = {
+                    backupOpen = false
+                    saveBackup.launch("john-app-${LocalDate.now()}.json")
+                },
+                restore = {
+                    backupOpen = false
+                    openBackup.launch(arrayOf("*/*"))
+                },
+            )
+        }
+        if (state.transferInProgress) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Обробка резервної копії…") },
+                text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+                confirmButton = {},
+            )
+        }
+        state.pendingImport?.let { incoming ->
+            Confirm(
+                title = "Замінити всі дані?",
+                text = "У копії кейсів — ${incoming.cases.size}, з них в архіві — ${incoming.cases.count { it.archivedAt != null }}. " +
+                    "Викликів — ${incoming.challenges.size}, заходів — ${incoming.actions.size}, " +
+                    "нотаток — ${incoming.notes.size}, записів журналу — ${incoming.journalEntries.size}.\n\n" +
+                    "Поточні дані й налаштування буде повністю замінено. Скасувати цю дію неможливо.",
+                label = "Замінити все",
+                dismiss = model::cancelImport,
+                confirm = model::confirmImport,
+            )
+        }
         val exportCase = workspace?.cases?.find { it.id == exportChoiceId }
         if (workspace != null && exportCase != null) {
             CaseExportDialog(
@@ -123,16 +167,37 @@ private fun JohnApp(model: ClinicalViewModel = viewModel()) {
                     else {
                         Text(state.message.orEmpty(), Modifier.padding(16.dp))
                         Button(onClick = model::load) { Text("Спробувати знову") }
+                        TextButton(onClick = { openBackup.launch(arrayOf("*/*")) }) { Text("Імпорт із копії") }
                     }
                 }
             } else {
-                WorkspaceScreen(
-                    workspace, dark, model::change, export = { exportChoiceId = it.id },
-                    copyMarkdown = copyMarkdown, modifier = Modifier.padding(padding),
-                )
+                key(state.restoreCount) {
+                    WorkspaceScreen(
+                        workspace, dark, model::change, export = { exportChoiceId = it.id },
+                        backup = { backupOpen = true },
+                        copyMarkdown = copyMarkdown, modifier = Modifier.padding(padding),
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun BackupDialog(dismiss: () -> Unit, export: () -> Unit, restore: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Резервна копія") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Копія містить усі кейси, архів, виклики, заходи, нотатки, журнал і налаштування.")
+                Text("Файл JSON містить клінічні дані без шифрування. Зберігайте його в захищеному місці.")
+                FilledTonalButton(onClick = export, modifier = Modifier.fillMaxWidth()) { Text("Експорт усіх даних") }
+                OutlinedButton(onClick = restore, modifier = Modifier.fillMaxWidth()) { Text("Імпорт із копії") }
+            }
+        },
+        confirmButton = { TextButton(onClick = dismiss) { Text("Закрити") } },
+    )
 }
 
 @Composable

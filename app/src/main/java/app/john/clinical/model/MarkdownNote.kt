@@ -1,7 +1,11 @@
 package app.john.clinical.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class NoteOwner(val caseId: String, val challengeId: String? = null, val actionId: String? = null)
 
+@Serializable
 data class MarkdownNote(
     val id: String,
     val owner: NoteOwner,

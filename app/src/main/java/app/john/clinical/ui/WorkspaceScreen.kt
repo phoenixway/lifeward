@@ -30,6 +30,7 @@ internal fun WorkspaceScreen(
     dark: Boolean,
     change: ChangeWorkspace,
     export: (ClinicalCase) -> Unit,
+    backup: () -> Unit,
     copyMarkdown: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -74,7 +75,7 @@ internal fun WorkspaceScreen(
 
     Column(modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         if (!caseScreenOpen && challenge == null && !casePageOpen) {
-            BrandBar(dark, if (casesOpen) null else showCases, toggleTheme)
+            BrandBar(dark, if (casesOpen) null else showCases, toggleTheme, backup)
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val page = Modifier.widthIn(max = 640.dp).fillMaxSize()
@@ -136,7 +137,7 @@ internal fun WorkspaceScreen(
 }
 
 @Composable
-private fun BrandBar(dark: Boolean, cases: (() -> Unit)?, theme: () -> Unit) {
+private fun BrandBar(dark: Boolean, cases: (() -> Unit)?, theme: () -> Unit, backup: () -> Unit) {
     Box(Modifier.fillMaxWidth().background(Pine).statusBarsPadding(), contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp).height(52.dp),
@@ -145,6 +146,7 @@ private fun BrandBar(dark: Boolean, cases: (() -> Unit)?, theme: () -> Unit) {
             Icon(Icons.Default.Add, null, Modifier.size(24.dp), tint = Mint)
             Text("John App", Modifier.weight(1f).padding(start = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
             if (cases != null) IconButton(onClick = cases) { Icon(Icons.AutoMirrored.Filled.List, "Кейси", tint = Mint) }
+            TextButton(onClick = backup) { Text("Дані", color = Mint) }
             TextButton(onClick = theme) { Text(if (dark) "Світла тема" else "Темна тема", color = Mint) }
         }
     }

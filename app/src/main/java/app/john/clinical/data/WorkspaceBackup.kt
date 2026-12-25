@@ -1,0 +1,63 @@
+package app.john.clinical.data
+
+import app.john.clinical.model.*
+import java.io.InputStream
+import java.io.OutputStream
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+
+@OptIn(ExperimentalSerializationApi::class)
+internal object WorkspaceBackup {
+    private const val FORMAT = "app.john.clinical"
+    private const val VERSION = 1
+    private val json = Json { encodeDefaults = true }
+
+    @Serializable
+    private data class Backup(val format: String, val version: Int, val workspace: Workspace)
+
+    fun write(workspace: Workspace, output: OutputStream) {
+        workspace.validate()
+        json.encodeToStream(Backup(FORMAT, VERSION, workspace), output)
+    }
+
+    fun read(input: InputStream): Workspace {
+        val backup = json.decodeFromStream<Backup>(input)
+        require(backup.format == FORMAT && backup.version == VERSION)
+        backup.workspace.validate()
+        return backup.workspace
+    }
+
+    private fun <T> List<T>.indexById(id: (T) -> String): Map<String, T> {
+        val index = associateBy(id)
+        require(index.size == size && index.keys.none { it.isBlank() })
+        return index
+    }
+
+    private fun Workspace.validate() {
+        val casesById = cases.indexById(ClinicalCase::id)
+        val challengesById = challenges.indexById(ClinicalChallenge::id)
+        val actionsById = actions.indexById(ClinicalAction::id)
+        notes.indexById(MarkdownNote::id)
+        journalEntries.indexById(JournalEntry::id)
+
+        require(activeCaseId == null || activeCase != null)
+        require(challenges.all { it.caseId in casesById })
+        require(actions.all { it.challengeId in challengesById })
+
+        fun checkOwner(caseId: String, challengeId: String?) {
+            require(caseId in casesById)
+            require(challengeId == null || challengesById[challengeId]?.caseId == caseId)
+        }
+        for (note in notes) {
+            val (caseId, challengeId, actionId) = note.owner
+            checkOwner(caseId, challengeId)
+            if (actionId != null) {
+                require(challengeId != null && actionsById[actionId]?.challengeId == challengeId)
+            }
+        }
+        for (entry in journalEntries) checkOwner(entry.caseId, entry.challengeId)
+    }
+}
