@@ -141,6 +141,7 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
     fun confirmImport() = transfer("Не вдалося відновити дані. Поточну базу збережено.") { state ->
         val incoming = checkNotNull(state.pendingImport)
         store.save(incoming)
+        getApplication<Application>().getSharedPreferences("journal-drafts", Context.MODE_PRIVATE).edit().clear().apply()
         WorkspaceUi(incoming, loading = false, message = "Дані відновлено", restoreCount = state.restoreCount + 1)
     }
 

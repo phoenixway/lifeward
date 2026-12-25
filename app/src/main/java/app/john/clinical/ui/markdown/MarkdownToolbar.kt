@@ -7,6 +7,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.foundation.background
+import app.john.clinical.ui.Pine
+import app.john.clinical.ui.Mint
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,16 +57,38 @@ internal enum class MarkdownFormat(val symbol: String, val label: String, privat
 }
 
 @Composable
-internal fun MarkdownToolbar(enabled: Boolean, apply: (MarkdownFormat) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        MarkdownFormat.entries.forEach { command ->
-            TextButton(onClick = { apply(command) }, enabled = enabled, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                Text(
-                    command.symbol,
-                    Modifier.clearAndSetSemantics { contentDescription = command.label },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (command == MarkdownFormat.BOLD) FontWeight.Bold else FontWeight.Normal,
-                )
+internal fun MarkdownToolbar(
+    enabled: Boolean,
+    preview: Boolean = false,
+    toggle: (() -> Unit)? = null,
+    apply: (MarkdownFormat) -> Unit,
+) {
+    Row(if (toggle == null) Modifier else Modifier.fillMaxWidth().background(Pine)) {
+        val commands = if (toggle == null) Modifier.fillMaxWidth() else Modifier.weight(1f)
+        Row(commands.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            MarkdownFormat.entries.forEach { command ->
+                TextButton(
+                    onClick = { apply(command) },
+                    enabled = enabled && !preview,
+                    modifier = if (toggle == null) Modifier else Modifier.width(44.dp),
+                    contentPadding = PaddingValues(horizontal = if (toggle == null) 10.dp else 0.dp),
+                ) {
+                    Text(
+                        command.symbol,
+                        Modifier.clearAndSetSemantics { contentDescription = command.label },
+                        color = if (toggle == null) androidx.compose.ui.graphics.Color.Unspecified
+                            else if (preview) Mint.copy(alpha = 0.45f) else Mint,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (command == MarkdownFormat.BOLD) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+        if (toggle != null) IconButton(onClick = toggle) {
+            if (preview) Icon(Icons.Default.Edit, "Редагувати", tint = Mint)
+            else Canvas(Modifier.size(22.dp, 14.dp).semantics { contentDescription = "Перегляд" }) {
+                drawOval(Mint, style = Stroke(1.5.dp.toPx()))
+                drawCircle(Mint, radius = 3.dp.toPx())
             }
         }
     }

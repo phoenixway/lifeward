@@ -6,6 +6,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.widget.EditText
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -28,6 +29,8 @@ internal fun MarkdownInput(
     suggestions: List<String>? = null,
     fillHeight: Boolean = false,
     showToolbar: Boolean = true,
+    journalPreview: Boolean? = null,
+    togglePreview: (() -> Unit)? = null,
 ) {
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onChange)
@@ -38,7 +41,7 @@ internal fun MarkdownInput(
     var field by remember { mutableStateOf<EditText?>(null) }
 
     Column(modifier) {
-        if (showToolbar) MarkdownToolbar(enabled = field != null) { format ->
+        if (showToolbar && journalPreview == null) MarkdownToolbar(enabled = field != null) { format ->
             field?.let { format.applyTo(it) }
         }
         var cursor by remember { mutableIntStateOf(-1) }
@@ -46,14 +49,18 @@ internal fun MarkdownInput(
             app.john.clinical.model.journalTag.findAll(value.substring(0, cursor) + "x")
                 .lastOrNull()?.takeIf { it.range.last == cursor }
         } else null
-        if (token != null && suggestions != null) {
+        if (journalPreview != true && token != null && suggestions != null) {
             val start = token.range.first
             val end = cursor
             app.john.clinical.ui.journal.TagCloud(suggestions, value.substring(start + 1, end)) { tag ->
                 field?.text?.replace(start, end, "#$tag ")
             }
         }
-        AndroidView(
+        if (journalPreview == true) {
+            MarkdownPreview(value.ifBlank { "Текст порожній" },
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(12.dp),
+                interactive = false, highlightTags = true)
+        } else AndroidView(
             factory = { viewContext ->
                 MarkdownEditText(viewContext, editor).apply {
                     selectionChanged = { cursor = it }
@@ -61,8 +68,8 @@ internal fun MarkdownInput(
                     gravity = Gravity.TOP or Gravity.START
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                         InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                    typeface = Typeface.MONOSPACE
-                    hint = "Текст Markdown"
+                    typeface = if (journalPreview == null) Typeface.MONOSPACE else Typeface.DEFAULT
+                    hint = if (journalPreview == null) "Текст Markdown" else "Текст запису"
                     isVerticalScrollBarEnabled = true
                     val padding = (12 * resources.displayMetrics.density).toInt()
                     setPadding(padding, padding, padding, padding)
@@ -78,7 +85,7 @@ internal fun MarkdownInput(
                 }
             },
             modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier)
-                .border(1.dp, colors.outline, MaterialTheme.shapes.small),
+                .then(if (journalPreview == null) Modifier.border(1.dp, colors.outline, MaterialTheme.shapes.small) else Modifier),
             onRelease = MarkdownEditText::release,
             update = {
                 it.setTextColor(colors.onSurface.toArgb())
@@ -91,6 +98,10 @@ internal fun MarkdownInput(
                 }
             },
         )
+        LaunchedEffect(journalPreview) { if (journalPreview == true) cursor = -1 }
+        if (journalPreview != null) MarkdownToolbar(field != null, journalPreview, togglePreview) { format ->
+            field?.let { format.applyTo(it) }
+        }
     }
 }
 

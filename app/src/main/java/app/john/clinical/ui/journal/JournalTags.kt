@@ -40,7 +40,7 @@ internal fun EntryTags(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { open = true }) {
-        Text(if (tags.isEmpty()) "＋ Теги запису" else tags.joinToString("  ") { "${icons[it].orEmpty()}#$it" },
+        Text(if (tags.isEmpty()) "＋ Теги" else tags.joinToString("  ") { "${icons[it].orEmpty()}#$it" },
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
     if (!open) return
