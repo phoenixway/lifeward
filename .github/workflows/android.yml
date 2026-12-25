@@ -9,6 +9,11 @@ permissions:
 
 jobs:
   build:
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -18,9 +23,18 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Set a stable UTC version for this run
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          stamp=$(date -u -d "$created" +%Y%m%d.%H%M%S)
+          echo "version=1.0.$GITHUB_RUN_NUMBER.$stamp" >> "$GITHUB_OUTPUT"
       - name: Run unit tests and build preview and unsigned release APKs
         run: |
-          sh gradlew --no-daemon -PcloudPreview -PjohnBuildNumber="$GITHUB_RUN_NUMBER" \
+          sh gradlew --no-daemon -PcloudPreview -PjohnVersionName="${{ steps.version.outputs.version }}" -PjohnBuildNumber="$GITHUB_RUN_NUMBER" \
             :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -69,7 +83,7 @@ jobs:
           grep -Fx "Signer #1 certificate SHA-256 digest: $expected" certificate.txt
           code=$((GITHUB_RUN_NUMBER + 1))
           "$tools/aapt2" dump badging "$apk" > manifest.txt
-          grep -F "package: name='app.john.clinical' versionCode='$code' versionName='1.0.$GITHUB_RUN_NUMBER'" manifest.txt
+          grep -F "package: name='app.john.clinical' versionCode='$code' versionName='${{ needs.build.outputs.version }}'" manifest.txt
           sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -78,7 +92,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: sign
+    needs: [build, sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -92,7 +106,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag="v1.0.$GITHUB_RUN_NUMBER"
+          tag="v${{ needs.build.outputs.version }}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release download "$tag" --pattern john-app-release.apk --dir existing
             cmp existing/john-app-release.apk john-app-release.apk
