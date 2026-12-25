@@ -7,7 +7,10 @@ export SERIAL
 
 RELEASE_APK := app/build/outputs/apk/release/app-release.apk
 
-.PHONY: release-apk install-release
+.PHONY: release-apk install-release sign-cloud-release
+
+sign-cloud-release:
+	sh tools/sign-cloud-release.sh "$(RUN_ID)"
 
 release-apk:
 	sh tools/release-signing.sh
