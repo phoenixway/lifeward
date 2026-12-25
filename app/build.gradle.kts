@@ -9,6 +9,8 @@ val releasePassword = providers.fileContents(
     rootProject.layout.projectDirectory.file(".signing/password"),
 ).asText.orNull?.trim()
 
+val buildNumber = providers.gradleProperty("johnBuildNumber").map { it.toInt() }.getOrElse(0)
+
 android {
     namespace = "app.john.clinical"
     compileSdk = 35
@@ -17,8 +19,8 @@ android {
         applicationId = "app.john.clinical"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 1 + buildNumber
+        versionName = "1.0.$buildNumber"
         manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 

@@ -19,14 +19,60 @@ jobs:
           java-version: '17'
           cache: gradle
       - name: Run unit tests and build preview and unsigned release APKs
-        run: sh gradlew --no-daemon -PcloudPreview :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
-      - uses: actions/upload-artifact@v4
+        run: |
+          sh gradlew --no-daemon -PcloudPreview -PjohnBuildNumber="$GITHUB_RUN_NUMBER" \
+            :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: john-app-preview
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: john-app-release-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+  sign:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: john-app-release-unsigned
+      - name: Sign with the original release key
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/john-app.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$key"
+          unset SIGNING_KEY_BASE64
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$key" --ks-type PKCS12 --ks-key-alias john-app \
+            --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD \
+            --out john-app-release.apk app-release-unsigned.apk
+      - name: Verify certificate, package and version before publishing
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=john-app-release.apk
+          # SHA-256 of the public certificate on the original installed John App.
+          expected=9ccfaee5ee213a9aa3530d16377877419604cb5a9ee6e60ab46ae7ae4a046da1
+          "$tools/apksigner" verify --print-certs "$apk" | tee certificate.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" certificate.txt
+          code=$((GITHUB_RUN_NUMBER + 1))
+          "$tools/aapt2" dump badging "$apk" > manifest.txt
+          grep -F "package: name='app.john.clinical' versionCode='$code' versionName='1.0.$GITHUB_RUN_NUMBER'" manifest.txt
+          sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: john-app-release.apk
+          archive: false
           if-no-files-found: error
