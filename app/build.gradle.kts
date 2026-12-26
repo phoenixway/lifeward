@@ -29,7 +29,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     if (providers.gradleProperty("cloudPreview").isPresent) {
         buildTypes.getByName("debug") {
