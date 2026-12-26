@@ -2,7 +2,6 @@ package app.john.clinical.ui.cases
 
 import app.john.clinical.ChangeWorkspace
 import app.john.clinical.ui.board.GroupLabel
-import app.john.clinical.ui.components.BackButton
 import app.john.clinical.ui.components.Confirm
 import app.john.clinical.ui.components.EntryField
 import app.john.clinical.model.*
@@ -37,7 +36,6 @@ internal fun CasesScreen(
 ) {
     LazyColumn(modifier, contentPadding = PaddingValues(12.dp)) {
         item {
-            BackButton("До викликів", back)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Кейси", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                 Button(onClick = newCase) { Icon(Icons.Default.Add, null); Text("Новий кейс") }
