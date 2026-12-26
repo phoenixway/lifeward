@@ -78,7 +78,7 @@ private fun StringBuilder.appendChallengeContent(
     }
     if (item.response.isNotBlank()) {
         appendLine()
-        appendLine("$heading Відповідь")
+        appendLine("$heading Стратегія")
         appendLine()
         appendLine(item.response)
     }

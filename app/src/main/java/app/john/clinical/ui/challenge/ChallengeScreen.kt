@@ -9,7 +9,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
@@ -40,7 +39,10 @@ import app.john.clinical.ui.notes.NoteEditorHost
 import app.john.clinical.ui.notes.noteRows
 
 private enum class ChallengeTab(val label: String) {
-    ACTIONS("Заходи"), RESPONSE("Відповідь"), MODEL("Модель ситуації"), NOTES("Нотатки"), DETAILS("Деталі"),
+    DETAILS("Деталі"),
+    MODEL("Модель ситуації"),
+    STRATEGY("Стратегія"),
+    ACTIONS("Заходи"),
 }
 
 @Composable
@@ -96,8 +98,7 @@ private fun ChallengeIcon(tab: ChallengeTab, description: String?) {
     val iconModifier = Modifier.size(22.dp)
     when (tab) {
         ChallengeTab.ACTIONS -> Icon(Icons.AutoMirrored.Filled.List, description, iconModifier)
-        ChallengeTab.RESPONSE -> Icon(Icons.AutoMirrored.Filled.Send, description, iconModifier)
-        ChallengeTab.NOTES -> Icon(Icons.Default.Edit, description, iconModifier)
+        ChallengeTab.STRATEGY -> Icon(Icons.AutoMirrored.Filled.Send, description, iconModifier)
         ChallengeTab.DETAILS -> Icon(Icons.Default.Info, description, iconModifier)
         ChallengeTab.MODEL -> {
             val color = LocalContentColor.current
@@ -152,7 +153,7 @@ private fun ChallengeContent(
     }
     tabsState.SaveableStateProvider(item.id) {
         NoteEditorHost(data, NoteOwner(item.caseId, item.id), change, modifier) { notes, openNote ->
-            var tab by rememberSaveable { mutableStateOf(ChallengeTab.ACTIONS) }
+            var tab by rememberSaveable { mutableStateOf(ChallengeTab.DETAILS) }
             var title by rememberSaveable(item.title) { mutableStateOf(item.title) }
             var horizon by rememberSaveable(item.horizon) { mutableStateOf(item.horizon) }
             var status by rememberSaveable(item.status) { mutableStateOf(item.status) }
@@ -207,23 +208,23 @@ private fun ChallengeContent(
                                     model = it
                                 }
                             }
-                            ChallengeTab.NOTES -> {
+                            ChallengeTab.STRATEGY -> item("response") {
+                                ChallengeMarkdown("Стратегія", response, preview, { preview = !preview }) { response = it }
+                            }
+                            ChallengeTab.DETAILS -> {
+                                item("details") {
+                                    ChallengeDetails(item, draft, changed, edit = {
+                                        title = it.title
+                                        horizon = it.horizon
+                                        status = it.status
+                                        immediate = it.immediate
+                                        reviewAt = it.reviewAt
+                                    }, resume = {
+                                        change({ it.editChallenge(item.id) { challenge -> challenge.copy(deferredUntil = null) } }, {})
+                                    }, defer = { prompt = "defer" }, delete = { prompt = "delete" })
+                                }
                                 noteRows(notes, openNote)
                                 challengeJournalRows(data, item, change, copyMarkdown, openEntry, addEntry)
-                            }
-                            ChallengeTab.RESPONSE -> item("response") {
-                                ChallengeMarkdown("Відповідь", response, preview, { preview = !preview }) { response = it }
-                            }
-                            ChallengeTab.DETAILS -> item("details") {
-                                ChallengeDetails(item, draft, changed, edit = {
-                                    title = it.title
-                                    horizon = it.horizon
-                                    status = it.status
-                                    immediate = it.immediate
-                                    reviewAt = it.reviewAt
-                                }, resume = {
-                                    change({ it.editChallenge(item.id) { challenge -> challenge.copy(deferredUntil = null) } }, {})
-                                }, defer = { prompt = "defer" }, delete = { prompt = "delete" })
                             }
                             ChallengeTab.ACTIONS -> Unit
                         }
