@@ -66,6 +66,7 @@ internal fun JournalScreen(
                     entries, data.journalTagIcons, data::journalChallengeTitle, openEntry,
                     copy = { copyMarkdown(data.exportJournalEntry(it)) },
                     delete = { id -> change({ it.deleteJournalEntry(case.id, id) }, {}) },
+                    stickyDates = true,
                     selectedIds = activeIds,
                     toggleSelection = { id ->
                         selectedIds = ArrayList(if (id in activeIds) activeIds - id else activeIds + id)

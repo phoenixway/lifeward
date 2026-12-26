@@ -31,6 +31,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalFoundationApi::class)
 internal fun LazyListScope.journalRows(
     entries: List<JournalEntry>,
     icons: Map<String, String>,
@@ -38,6 +39,7 @@ internal fun LazyListScope.journalRows(
     open: (String) -> Unit,
     copy: (JournalEntry) -> Unit,
     delete: (String) -> Unit,
+    stickyDates: Boolean = false,
     selectedIds: Set<String> = emptySet(),
     toggleSelection: ((String) -> Unit)? = null,
 ) {
@@ -45,7 +47,19 @@ internal fun LazyListScope.journalRows(
     val currentYear = LocalDate.now(zone).year
     val groups = entries.groupBy { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
     groups.forEach { (date, dayEntries) ->
-        item("journal-date-$date") {
+        val dateKey = "journal-date-$date"
+        if (stickyDates) stickyHeader(key = dateKey) {
+            val colors = MaterialTheme.colorScheme
+            Surface(Modifier.fillMaxWidth(), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                Text(
+                    date.format(if (date.year == currentYear) dayHeading else dayHeadingWithYear)
+                        .replaceFirstChar { it.titlecase() },
+                    Modifier.semantics { heading() }.padding(horizontal = 14.dp, vertical = 9.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        } else item(dateKey) {
             Text(
                 date.format(if (date.year == currentYear) journalDate else journalDateWithYear),
                 Modifier.padding(start = if (toggleSelection == null) 0.dp else 6.dp, top = 10.dp, bottom = 4.dp)
@@ -162,6 +176,8 @@ private fun JournalRow(
     }
 }
 
+private val dayHeading = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("uk-UA"))
+private val dayHeadingWithYear = DateTimeFormatter.ofPattern("EEEE, d MMMM uuuu", Locale.forLanguageTag("uk-UA"))
 private val journalDate = DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("uk-UA"))
 private val journalDateWithYear = DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.forLanguageTag("uk-UA"))
 private val journalTime = DateTimeFormatter.ofPattern("HH:mm")
