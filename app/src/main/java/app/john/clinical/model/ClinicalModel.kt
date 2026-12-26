@@ -14,7 +14,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class CaseStatus(val label: String) {
     REVIEW("Потрібно переглянути модель ситуації"),
     PLAN("Потрібно розробити план дій"),
-    REVIEWING("На розгляді"),
+    REVIEWING("Reviewing"),
     EXECUTION("Виконання"),
     MONITORING("Спостереження"),
 }

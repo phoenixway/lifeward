@@ -12,7 +12,7 @@ class ClinicalModelTest {
         val archived = singleCase.updateCaseStatus(caseId, CaseStatus.REVIEWING).archiveCase(caseId, 123L)
         val loaded = WorkspaceCodec.decode(WorkspaceCodec.encode(archived))
         assertEquals("Архівовано", loaded.cases.single().statusLabel)
-        assertEquals("На розгляді", loaded.restoreCase(caseId).activeCase!!.statusLabel)
+        assertEquals("Reviewing", loaded.restoreCase(caseId).activeCase!!.statusLabel)
     }
 
     @Test
