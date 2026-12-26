@@ -116,7 +116,6 @@ internal fun WorkspaceScreen(
                         openNotes = { openNotes(active) },
                         openSituation = { situationId = active.id },
                         openJournal = { journalCaseId = active.id },
-                        themeLabel = if (dark) "Світла тема" else "Темна тема", toggleTheme = toggleTheme,
                         modifier = page,
                     )
                 }

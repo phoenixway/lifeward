@@ -53,8 +53,6 @@ internal fun CaseTopBar(
     openNotes: () -> Unit,
     openJournal: () -> Unit,
     openSituation: () -> Unit,
-    themeLabel: String,
-    toggleTheme: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf(false) }
@@ -84,10 +82,6 @@ internal fun CaseTopBar(
                 DropdownMenuItem(text = { Text("Експорт Markdown") }, onClick = {
                     menuOpen = false
                     export()
-                })
-                DropdownMenuItem(text = { Text(themeLabel) }, onClick = {
-                    menuOpen = false
-                    toggleTheme()
                 })
                 DropdownMenuItem(text = { Text("Про застосунок") }, onClick = {
                     menuOpen = false
