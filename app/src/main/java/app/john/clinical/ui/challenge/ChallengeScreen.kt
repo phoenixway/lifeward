@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import app.john.clinical.ChangeWorkspace
@@ -153,7 +154,14 @@ private fun ChallengeContent(
     }
     tabsState.SaveableStateProvider(item.id) {
         NoteEditorHost(data, NoteOwner(item.caseId, item.id), change, modifier) { notes, openNote ->
-            var tab by rememberSaveable { mutableStateOf(ChallengeTab.DETAILS) }
+            val context = LocalContext.current
+            val preferences = remember(context) {
+                context.getSharedPreferences("challenge-tabs", android.content.Context.MODE_PRIVATE)
+            }
+            var tab by remember(item.id) {
+                val saved = preferences.getString(item.id, null)
+                mutableStateOf(ChallengeTab.entries.find { it.name == saved } ?: ChallengeTab.DETAILS)
+            }
             var title by rememberSaveable(item.title) { mutableStateOf(item.title) }
             var horizon by rememberSaveable(item.horizon) { mutableStateOf(item.horizon) }
             var status by rememberSaveable(item.status) { mutableStateOf(item.status) }
@@ -190,8 +198,11 @@ private fun ChallengeContent(
                     }) { Text("Копіювати MD", color = Mint) }
                 }
                 ChallengeTabs(tab) { choice ->
-                    if (tab != choice) focus.clearFocus()
-                    tab = choice
+                    if (tab != choice) {
+                        focus.clearFocus()
+                        tab = choice
+                        preferences.edit().putString(item.id, choice.name).apply()
+                    }
                 }
                 if (tab == ChallengeTab.ACTIONS) {
                     tabState.SaveableStateProvider("actions") {
