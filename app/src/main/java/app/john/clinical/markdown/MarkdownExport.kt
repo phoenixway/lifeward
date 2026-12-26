@@ -11,7 +11,7 @@ internal fun String.markdownInline() = replace(Regex("\\s+"), " ").map {
 fun Workspace.exportMarkdown(case: ClinicalCase, now: Long = System.currentTimeMillis()) = buildString {
     appendLine("# ${case.patient.markdownInline()}")
     appendLine()
-    case.status?.let { appendLine("- Статус кейсу: ${it.label}") }
+    case.statusLabel?.let { appendLine("- Статус кейсу: $it") }
     appendLine("- Стан кейсу: ${if (case.archivedAt == null) "Активний" else "В архіві"}")
     if (case.notes.isNotBlank()) {
         appendLine()

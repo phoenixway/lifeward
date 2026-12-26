@@ -8,6 +8,14 @@ import org.junit.Test
 
 class ClinicalModelTest {
     @Test
+    fun restoringArchivedCaseRecoversReviewingStatus() {
+        val archived = singleCase.updateCaseStatus(caseId, CaseStatus.REVIEWING).archiveCase(caseId, 123L)
+        val loaded = WorkspaceCodec.decode(WorkspaceCodec.encode(archived))
+        assertEquals("Архівовано", loaded.cases.single().statusLabel)
+        assertEquals("На розгляді", loaded.restoreCase(caseId).activeCase!!.statusLabel)
+    }
+
+    @Test
     fun situationBelongsToOneCaseAndSurvivesExportAndReload() {
         val data = singleCase.addCase("Б", "").updateSituation(caseId, "**Стан**")
         val restored = WorkspaceCodec.decode(WorkspaceCodec.encode(data))

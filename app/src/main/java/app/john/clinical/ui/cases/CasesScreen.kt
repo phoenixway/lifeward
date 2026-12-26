@@ -53,7 +53,7 @@ internal fun CasesScreen(
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).clickable(onClick = open).padding(10.dp)) {
                             Text(case.patient, fontWeight = FontWeight.Medium)
-                            case.status?.let { Text(it.label, style = MaterialTheme.typography.bodySmall) }
+                            case.statusLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             if (case.id == data.activeCaseId) Text("Поточний", style = MaterialTheme.typography.labelMedium)
                         }
                         IconButton(onClick = { openNotes(case) }) {

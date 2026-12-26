@@ -14,6 +14,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class CaseStatus(val label: String) {
     REVIEW("Потрібно переглянути модель ситуації"),
     PLAN("Потрібно розробити план дій"),
+    REVIEWING("На розгляді"),
     EXECUTION("Виконання"),
     MONITORING("Спостереження"),
 }
@@ -26,7 +27,13 @@ data class ClinicalCase(
     val archivedAt: Long? = null,
     val situationModel: String? = null,
     val status: CaseStatus? = null,
-)
+) {
+    val statusLabel: String? get() = if (archivedAt != null) ARCHIVED_LABEL else status?.label
+
+    companion object {
+        const val ARCHIVED_LABEL = "Архівовано"
+    }
+}
 
 @Serializable
 data class ClinicalChallenge(

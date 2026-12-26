@@ -1,6 +1,7 @@
 package app.john.clinical.ui.board
 
 import app.john.clinical.ChangeWorkspace
+import app.john.clinical.ui.components.Confirm
 import app.john.clinical.model.*
 
 import androidx.compose.foundation.layout.*
@@ -21,9 +22,17 @@ import kotlinx.coroutines.delay
 @Composable
 private fun CaseStatusMenu(case: ClinicalCase, change: ChangeWorkspace) {
     var expanded by remember(case.id) { mutableStateOf(false) }
+    var confirmArchive by rememberSaveable(case.id) { mutableStateOf(false) }
+    if (confirmArchive) {
+        Confirm("Архівувати кейс?", "Кейс і його виклики можна відновити з архіву.", "Архівувати",
+            { confirmArchive = false }) {
+            confirmArchive = false
+            change({ it.archiveCase(case.id) }, {})
+        }
+    }
     Box {
         TextButton(onClick = { expanded = true }) {
-            Text(case.status?.let { "Статус кейсу: ${it.label}" } ?: "Статус не вибрано")
+            Text(case.statusLabel?.let { "Статус кейсу: $it" } ?: "Статус не вибрано")
             Icon(Icons.Default.ArrowDropDown, "Змінити статус кейсу")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -36,6 +45,13 @@ private fun CaseStatusMenu(case: ClinicalCase, change: ChangeWorkspace) {
                     },
                 )
             }
+            DropdownMenuItem(
+                text = { Text(ClinicalCase.ARCHIVED_LABEL) },
+                onClick = {
+                    expanded = false
+                    confirmArchive = true
+                },
+            )
         }
     }
 }
