@@ -142,8 +142,7 @@ private fun BrandBar(dark: Boolean, cases: (() -> Unit)?, theme: () -> Unit, bac
             Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp).height(52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Add, null, Modifier.size(24.dp), tint = Mint)
-            Text("John App", Modifier.weight(1f).padding(start = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
+            Text("John App", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold)
             if (cases != null) IconButton(onClick = cases) { Icon(Icons.AutoMirrored.Filled.List, "Кейси", tint = Mint) }
             TextButton(onClick = backup) { Text("Дані", color = Mint) }
             TextButton(onClick = theme) { Text(if (dark) "Світла тема" else "Темна тема", color = Mint) }
