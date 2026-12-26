@@ -1,8 +1,5 @@
 package app.john.clinical.ui.board
 
-import app.john.clinical.BuildConfig
-import androidx.compose.runtime.saveable.rememberSaveable
-
 import app.john.clinical.ui.Pine
 import app.john.clinical.ui.Mint
 import app.john.clinical.model.*
@@ -35,16 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
-private fun AboutDialog(dismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text("Про John App") },
-        text = { Text("Версія ${BuildConfig.VERSION_NAME}") },
-        confirmButton = { TextButton(onClick = dismiss) { Text("Закрити") } },
-    )
-}
-
-@Composable
 internal fun CaseTopBar(
     title: String,
     close: () -> Unit,
@@ -55,8 +42,6 @@ internal fun CaseTopBar(
     openSituation: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    var about by rememberSaveable { mutableStateOf(false) }
-    if (about) AboutDialog { about = false }
     Row(
         Modifier.fillMaxWidth().background(Pine).statusBarsPadding().heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 4.dp),
@@ -82,10 +67,6 @@ internal fun CaseTopBar(
                 DropdownMenuItem(text = { Text("Експорт Markdown") }, onClick = {
                     menuOpen = false
                     export()
-                })
-                DropdownMenuItem(text = { Text("Про застосунок") }, onClick = {
-                    menuOpen = false
-                    about = true
                 })
             }
         }

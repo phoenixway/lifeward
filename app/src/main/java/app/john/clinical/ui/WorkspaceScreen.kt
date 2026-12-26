@@ -1,5 +1,6 @@
 package app.john.clinical.ui
 
+import app.john.clinical.BuildConfig
 import app.john.clinical.ChangeWorkspace
 import app.john.clinical.model.*
 import app.john.clinical.ui.board.BoardScreen
@@ -137,7 +138,19 @@ internal fun WorkspaceScreen(
 }
 
 @Composable
+private fun AboutDialog(dismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Про John App") },
+        text = { Text("Версія ${BuildConfig.VERSION_NAME}") },
+        confirmButton = { TextButton(onClick = dismiss) { Text("Закрити") } },
+    )
+}
+
+@Composable
 private fun BrandBar(dark: Boolean, cases: (() -> Unit)?, theme: () -> Unit, backup: () -> Unit) {
+    var about by rememberSaveable { mutableStateOf(false) }
+    if (about) AboutDialog { about = false }
     Box(Modifier.fillMaxWidth().background(Pine).statusBarsPadding(), contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp).height(52.dp),
@@ -163,6 +176,13 @@ private fun BrandBar(dark: Boolean, cases: (() -> Unit)?, theme: () -> Unit, bac
                         onClick = {
                             expanded = false
                             backup()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Про застосунок") },
+                        onClick = {
+                            expanded = false
+                            about = true
                         },
                     )
                 }
