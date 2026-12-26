@@ -1,7 +1,23 @@
 package app.john.clinical.ui.challenge
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +41,77 @@ import app.john.clinical.ui.notes.noteRows
 
 private enum class ChallengeTab(val label: String) {
     ACTIONS("Заходи"), RESPONSE("Відповідь"), MODEL("Модель ситуації"), NOTES("Нотатки"), DETAILS("Деталі"),
+}
+
+@Composable
+private fun ChallengeTabs(active: ChallengeTab, select: (ChallengeTab) -> Unit) {
+    val style = MaterialTheme.typography.labelLarge
+    val measure = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val tabs = ChallengeTab.entries
+    val widths = remember(measure, style, density) {
+        tabs.associateWith { tab ->
+            with(density) { measure.measure(tab.label, style, softWrap = false).size.width.toDp() + 44.dp }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = widths.values.reduce { total, width -> total + width } > maxWidth
+        val slot = minOf(48.dp, maxWidth / (tabs.size + 2))
+        Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEach { tab ->
+                val selected = tab == active
+                val showLabel = selected || !compact
+                val width = when {
+                    !compact -> Modifier.weight(widths.getValue(tab).value)
+                    selected -> Modifier.weight(1f)
+                    else -> Modifier.width(slot)
+                }
+                val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Box(
+                    width.heightIn(min = 48.dp).selectable(selected, role = Role.Tab, onClick = { select(tab) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        Modifier.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides color) {
+                            ChallengeIcon(tab, if (showLabel) null else tab.label)
+                            if (showLabel) Text(
+                                tab.label, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(color))
+                }
+            }
+        }
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun ChallengeIcon(tab: ChallengeTab, description: String?) {
+    val iconModifier = Modifier.size(22.dp)
+    when (tab) {
+        ChallengeTab.ACTIONS -> Icon(Icons.AutoMirrored.Filled.List, description, iconModifier)
+        ChallengeTab.RESPONSE -> Icon(Icons.AutoMirrored.Filled.Send, description, iconModifier)
+        ChallengeTab.NOTES -> Icon(Icons.Default.Edit, description, iconModifier)
+        ChallengeTab.DETAILS -> Icon(Icons.Default.Info, description, iconModifier)
+        ChallengeTab.MODEL -> {
+            val color = LocalContentColor.current
+            Canvas(iconModifier.semantics { if (description != null) contentDescription = description }) {
+                val top = Offset(center.x, size.height * 0.2f)
+                val left = Offset(size.width * 0.2f, size.height * 0.8f)
+                val right = Offset(size.width * 0.8f, left.y)
+                drawLine(color, top, left, 1.5.dp.toPx())
+                drawLine(color, top, right, 1.5.dp.toPx())
+                drawLine(color, left, right, 1.5.dp.toPx())
+                for (point in listOf(top, left, right)) drawCircle(color, 3.dp.toPx(), point)
+            }
+        }
+    }
 }
 
 @Composable
@@ -101,17 +188,9 @@ private fun ChallengeContent(
                         copyMarkdown(data.exportMarkdown(draft.copy(title = title.trim().ifBlank { item.title })))
                     }) { Text("Копіювати MD", color = Mint) }
                 }
-                SecondaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp) {
-                    ChallengeTab.entries.forEach { choice ->
-                        Tab(
-                            selected = tab == choice,
-                            onClick = {
-                                if (tab != choice) focus.clearFocus()
-                                tab = choice
-                            },
-                            text = { Text(choice.label, maxLines = 1) },
-                        )
-                    }
+                ChallengeTabs(tab) { choice ->
+                    if (tab != choice) focus.clearFocus()
+                    tab = choice
                 }
                 if (tab == ChallengeTab.ACTIONS) {
                     tabState.SaveableStateProvider("actions") {
