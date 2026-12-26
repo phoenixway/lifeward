@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -144,8 +145,28 @@ private fun BrandBar(dark: Boolean, cases: (() -> Unit)?, theme: () -> Unit, bac
         ) {
             Text("John App", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold)
             if (cases != null) IconButton(onClick = cases) { Icon(Icons.AutoMirrored.Filled.List, "Кейси", tint = Mint) }
-            TextButton(onClick = backup) { Text("Дані", color = Mint) }
-            TextButton(onClick = theme) { Text(if (dark) "Світла тема" else "Темна тема", color = Mint) }
+            Box {
+                var expanded by remember { mutableStateOf(false) }
+                IconButton(onClick = { expanded = true }) {
+                    Icon(Icons.Default.MoreVert, "Меню застосунку", tint = Mint)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (dark) "Світла тема" else "Темна тема") },
+                        onClick = {
+                            expanded = false
+                            theme()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Дані") },
+                        onClick = {
+                            expanded = false
+                            backup()
+                        },
+                    )
+                }
+            }
         }
     }
 }
