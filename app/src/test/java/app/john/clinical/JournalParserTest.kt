@@ -1,6 +1,9 @@
 package app.john.clinical
 
 import app.john.clinical.markdown.journalSections
+import app.john.clinical.markdown.parseLinkedSections
+import org.commonmark.node.Link
+import org.commonmark.parser.Parser
 import app.john.clinical.model.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -122,6 +125,19 @@ class JournalParserTest {
         val blocks = parseJournal(markdown)
         assertEquals(806, blocks.size)
         assertEquals(markdown, journalSections(markdown, 1).single().markdown)
+    }
+
+    @Test
+    fun referenceLinksResolveAcrossSectionsWithoutRenderingBoundaries() {
+        val parser = Parser.builder().build()
+        val source = "f: [опис][doc]\nq: перевірити?\n\n[doc]: https://example.com"
+        val sections = journalSections(source, 1)
+        val documents = requireNotNull(parseLinkedSections(sections, parser::parse))
+        assertEquals(3, documents.size)
+        val link = documents.first().firstChild.firstChild as Link
+        assertEquals("https://example.com", link.destination)
+        assertNull(documents.first().firstChild.next)
+        assertNull(parseLinkedSections(journalSections("f: ~~~\n[doc]: https://example.com", 1), parser::parse))
     }
 
     @Test

@@ -65,10 +65,12 @@ class JournalIdentityTest {
     fun previousSnapshotBackupAndDraftStayLiteralUntilExplicitOptIn() {
         val entryJson = """{"id":"entry","caseId":"case","occurredAt":42,"title":"","markdown":"f: #стан","tags":["огляд"],"challengeId":"c"}"""
         val snapshot = """{"cases":[{"id":"case","patient":"А","notes":""}],"activeCaseId":"case","theme":"LIGHT",
-            "challenges":[{"id":"c","caseId":"case","title":"Огляд","horizon":"DAY","priorityOrder":0,"createdAt":1,"updatedAt":2,"status":"NEEDS_PLANNING"}],
+            "challenges":[{"id":"c","caseId":"case","title":"Огляд","horizon":"DAY",
+                "priorityOrder":0,"createdAt":1,"updatedAt":2,"status":"NEEDS_PLANNING","immediate":false,"response":"Стратегія"}],
             "actions":[],"notes":[],"journalTagIcons":{"стан":"!"},"journalEntries":[$entryJson]}"""
         val file = """{"format":"app.john.clinical","version":1,"workspace":$snapshot}"""
         val old = WorkspaceCodec.decode(snapshot)
+        assertEquals("Стратегія", old.challenges.single().response)
         assertEquals(old, WorkspaceBackup.read(file.byteInputStream()))
         assertEquals(old, WorkspaceBackup.read(export(old).byteInputStream()))
         val draft = JournalDraft.decode("""{"entry":$entryJson,"iconChanges":{}}""")
