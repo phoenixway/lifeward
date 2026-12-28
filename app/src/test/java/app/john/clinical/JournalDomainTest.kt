@@ -72,6 +72,17 @@ class JournalDomainTest {
         assertEquals(owner.status, restored.challenges.single().status)
     }
 
+    @Test fun cancelledPlanAndBoardDraft() {
+        val cancelled = restore(plan.cancelPlan(action))
+        assertTrue(cancelled.domain.executions.isEmpty())
+        reject { cancelled.register(cancelled.actions.single()) }
+        val open = cancelled.reopen(cancelled.actions.single())
+        val draft = JournalDraft.fromBoard(patient.id, action, null).type("Спостереження")
+        val linked = restore(draft.commit(open, false))
+        assertEquals(action.subject(patient.id), linked.domain.materials.last().subject)
+        assertFalse(linked.actions.single().done)
+    }
+
     @Test fun retrospectiveJournalIsSingleEvidence() {
         val ws = plan.saveJournalEntry(entry.copy(id = "journal", markdown = "Виконано: Огляд о 14:20"))
         val journal = ws.journalEntries.last()

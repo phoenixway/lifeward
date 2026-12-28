@@ -128,6 +128,7 @@ internal class DomainIndex(val data: Workspace) {
     }
 
     fun validate(journal: JournalIndex) {
+        require(actions.values.none { it.cancelledAt != null && (it.done || it.cancelledAt < 0) })
         val versions = domain.versions.associateBy { it.id }
         val reviews = domain.reviews.associateBy { it.id }
         require(events.size == domain.executions.size && versions.size == domain.versions.size &&
@@ -209,7 +210,7 @@ internal fun Workspace.createAction(owner: ClinicalChallenge, title: String, sou
 
 internal fun Workspace.register(action: ClinicalAction, sources: List<BlockSnapshot> = emptyList(),
     now: Long = System.currentTimeMillis(), occurredAt: Long? = now): Workspace {
-    require(action in actions && !action.done && (occurredAt == null || occurredAt in 0..now))
+    require(action in actions && !action.done && action.cancelledAt == null && (occurredAt == null || occurredAt in 0..now))
     val caseId = challenges.single { it.id == action.challengeId }.caseId
     requireSources(caseId, sources)
     val index = DomainIndex(this)
@@ -224,9 +225,14 @@ internal fun Workspace.register(action: ClinicalAction, sources: List<BlockSnaps
         .attach(event.subject, sources, Relation.EXECUTION)
 }
 
+internal fun Workspace.cancelPlan(action: ClinicalAction, now: Long = System.currentTimeMillis()): Workspace {
+    require(action in actions && !action.done && action.cancelledAt == null)
+    return editAction(action.id) { it.copy(cancelledAt = now) }
+}
+
 internal fun Workspace.reopen(action: ClinicalAction): Workspace {
-    require(action in actions && action.done)
-    return editAction(action.id) { it.copy(done = false) }
+    require(action in actions && (action.done || action.cancelledAt != null))
+    return editAction(action.id) { it.copy(done = false, cancelledAt = null) }
 }
 
 internal fun Workspace.correct(event: Execution, time: Long? = event.occurredAt, void: Boolean = false,

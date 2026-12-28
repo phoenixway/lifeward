@@ -39,6 +39,9 @@ internal data class JournalDraft(
         val blocks = parseJournal(next.markdown, next.syntaxVersion)
         val order = when {
             context.blockId != null && context.blockId in ids -> ids.indexOf(context.blockId)
+            // Pasting after the untouched suggested marker can create several blocks at once.
+            !context.started && entry.markdown.isNotEmpty() && next.markdown.startsWith(entry.markdown) &&
+                blocks.firstOrNull()?.type?.id == context.output -> 0
             !context.started && blocks.size == 1 -> 0
             context.blockId != null && explicitIds?.singleOrNull() == context.blockId && blocks.size == 1 &&
                 (next.markdown.startsWith(entry.markdown) || entry.markdown.startsWith(next.markdown)) -> 0

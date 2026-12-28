@@ -89,7 +89,8 @@ private fun StringBuilder.appendChallengeContent(
         appendLine()
     }
     actions.forEach { action ->
-        appendActionText("- [${if (action.done) "x" else " "}] ", action.title)
+        if (action.cancelledAt != null) appendActionText("- Скасовано · ", action.title)
+        else appendActionText("- [${if (action.done) "x" else " "}] ", action.title)
         if (action.note.isNotBlank()) appendActionText("  — ", action.note)
         val notes = workspace.notesFor(NoteOwner(item.caseId, item.id, action.id))
         notes.forEach { note ->

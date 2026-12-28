@@ -121,7 +121,11 @@ private fun targetLabel(index: DomainIndex, s: Subject): String {
             val time = event.occurredAt?.let { formatDate(it) } ?: "Час невідомий · запис " + formatDate(event.recordedAt)
             "$time · $parent · $title"
         }
-        SubjectKind.ACTION -> "$parent · $title" + if (index.actions[s.id]?.done == true) " · Виконано" else ""
+        SubjectKind.ACTION -> "$parent · $title" + when {
+            index.actions[s.id]?.done == true -> " · Виконано"
+            index.actions[s.id]?.cancelledAt != null -> " · Скасовано"
+            else -> ""
+        }
         else -> s.kind.label + " · " + title
     }
 }
@@ -147,7 +151,7 @@ private fun TargetPicker(actions: JournalActions, op: DomainUse, sources: List<B
             DomainUse.MODEL -> listOf(case.modelSubject()) + owners.map { it.subject(SubjectKind.MODEL) }
             DomainUse.STRATEGY -> owners.map { it.subject(SubjectKind.STRATEGY) }
             DomainUse.LINK_ACTION, DomainUse.EXECUTE -> index.data.actions.filter {
-                it.challengeId in ids && (all || !it.done)
+                it.challengeId in ids && (all || (!it.done && it.cancelledAt == null))
             }.map { it.subject(case.id) }
             DomainUse.RESULT, DomainUse.EVIDENCE -> index.events.values.filter {
                 it.caseId == case.id && it.voidedAt == null && index.challenge(it.subject)?.id in ids
@@ -232,7 +236,8 @@ internal fun RegisterExecution(actions: JournalActions, action: ClinicalAction,
                     actions.submit(close) { it.attach(event.subject, sources, Relation.EXECUTION) }
                 }) { Text("Пов’язати з цим виконанням") }
             }
-            if (!action.done) {
+            if (action.cancelledAt != null) Text("План скасовано. Щоб зареєструвати виконання, відкрийте захід знову.")
+            if (!action.done && action.cancelledAt == null) {
                 TextButton(onClick = { now = true; time = null }) { Text("Зараз") }
                 TextButton(onClick = { pickDateTime(context, time ?: System.currentTimeMillis(), false) {
                     time = it

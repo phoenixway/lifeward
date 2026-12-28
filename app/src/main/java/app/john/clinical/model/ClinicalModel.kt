@@ -62,4 +62,5 @@ data class ClinicalAction(
     val priorityOrder: Long,
     val done: Boolean = false,
     val note: String = "",
+    val cancelledAt: Long? = null,
 )

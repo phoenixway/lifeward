@@ -90,7 +90,7 @@ internal fun BoardScreen(
     }
     val groups = data.boardGroups(case.id, now, filter)
     val firstActions = remember(data.actions) {
-        data.actions.groupBy(ClinicalAction::challengeId)
+        data.actions.filter { it.cancelledAt == null }.groupBy(ClinicalAction::challengeId)
             .mapValues { (_, actions) -> actions.minBy(ClinicalAction::priorityOrder) }
     }
     val count = groups.immediate.size + groups.horizons.values.sumOf { it.size }

@@ -167,17 +167,12 @@ private fun ChallengeContent(
             var horizon by rememberSaveable(item.horizon) { mutableStateOf(item.horizon) }
             var status by rememberSaveable(item.status) { mutableStateOf(item.status) }
             var immediate by rememberSaveable(item.immediate) { mutableStateOf(item.immediate) }
-            var response by rememberSaveable(item.response) { mutableStateOf(item.response) }
-            var preview by rememberSaveable { mutableStateOf(item.response.isNotBlank()) }
-            var model by rememberSaveable(item.situationModel) { mutableStateOf(item.situationModel.orEmpty()) }
-            var modelPreview by rememberSaveable { mutableStateOf(model.isNotBlank()) }
             var reviewAt by rememberSaveable(item.reviewAt) { mutableStateOf(item.reviewAt) }
             var prompt by rememberSaveable { mutableStateOf<String?>(null) }
             val tabState = rememberSaveableStateHolder()
             val draft = item.copy(
                 title = title, horizon = horizon, status = status, immediate = immediate,
-                situationModel = model.takeUnless { it.isBlank() },
-                response = response, reviewAt = reviewAt,
+                reviewAt = reviewAt,
             )
             val changed = draft != item
             val focus = LocalFocusManager.current
@@ -216,14 +211,10 @@ private fun ChallengeContent(
                     ) {
                         when (tab) {
                             ChallengeTab.MODEL -> item("model") {
-                                DocumentAccess(openEntry, item.subject(SubjectKind.MODEL))
-                                ChallengeMarkdown("Модель ситуації", model, modelPreview, { modelPreview = !modelPreview }) {
-                                    model = it
-                                }
+                                ChallengeMarkdown(openEntry, item.subject(SubjectKind.MODEL))
                             }
                             ChallengeTab.STRATEGY -> item("response") {
-                                DocumentAccess(openEntry, item.subject(SubjectKind.STRATEGY))
-                                ChallengeMarkdown("Стратегія", response, preview, { preview = !preview }) { response = it }
+                                ChallengeMarkdown(openEntry, item.subject(SubjectKind.STRATEGY))
                             }
                             ChallengeTab.DETAILS -> {
                                 item("details") {
@@ -253,14 +244,15 @@ private fun ChallengeContent(
                         ) {
                             Text("Є незбережені зміни", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                             Button(enabled = title.isNotBlank(), onClick = {
-                                change({ require(item in it.challenges)
-                                    it.editChallenge(item.id) { current ->
-                                    current.copy(
-                                        title = draft.title, horizon = draft.horizon, status = draft.status,
-                                        situationModel = draft.situationModel,
-                                        immediate = draft.immediate, response = draft.response, reviewAt = draft.reviewAt,
-                                    )
-                                } }, { focus.clearFocus() })
+                                change({ data ->
+                                    require(item in data.challenges)
+                                    data.editChallenge(item.id) { current ->
+                                        current.copy(
+                                            title = draft.title, horizon = draft.horizon, status = draft.status,
+                                            immediate = draft.immediate, reviewAt = draft.reviewAt,
+                                        )
+                                    }
+                                }, { focus.clearFocus() })
                             }) { Text("Зберегти") }
                         }
                     }

@@ -37,13 +37,14 @@ internal fun LazyListScope.actionRows(
                 color = MaterialTheme.colorScheme.surface,
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconToggleButton(checked = action.done, onCheckedChange = { checked ->
+                    IconToggleButton(checked = action.done, enabled = action.cancelledAt == null, onCheckedChange = { checked ->
                         journal.submit({}) { if (checked) it.register(action) else it.reopen(action) }
                     }) {
                         Icon(Icons.Default.Check, "Виконано · ${action.title}",
                             tint = if (action.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                     }
                     Column(Modifier.weight(1f).clickable { open(action.id) }.padding(vertical = 8.dp)) {
+                        if (action.cancelledAt != null) Text("Скасовано", style = MaterialTheme.typography.labelSmall)
                         Text(action.title, fontWeight = FontWeight.Medium,
                             textDecoration = if (action.done) TextDecoration.LineThrough else null)
                         if (action.note.isNotBlank()) Text(action.note, style = MaterialTheme.typography.bodySmall)

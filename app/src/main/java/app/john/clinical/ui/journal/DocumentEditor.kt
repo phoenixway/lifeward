@@ -30,7 +30,7 @@ internal fun DocumentAccess(actions: JournalActions, subject: Subject) {
     val label = listOfNotNull(history.lastOrNull()?.changedAt?.let { "Змінено " + formatDate(it) },
         lastReview?.let { "Звірено " + formatDate(it.reviewedAt) })
     if (label.isNotEmpty()) Text(label.joinToString(" · "), style = MaterialTheme.typography.labelMedium)
-    TextButton(onClick = { open = true }) { Text("Джерела, звірка та історія") }
+    TextButton(onClick = { open = true }) { Text("Редагувати · Джерела, звірка та історія") }
     if (open) DocumentEditor(actions, subject, emptyList()) { open = false }
 }
 
@@ -40,7 +40,10 @@ internal fun DocumentEditor(actions: JournalActions, subject: Subject, selected:
     val key = subject.draftKey()
     val prefs = LocalContext.current.getSharedPreferences("journal-drafts", 0)
     val original = remember { data.document(subject, selected) }
-    val restored = remember { prefs.getString(key, null)?.let { draftJson.fromJson(it, DocumentDraft::class.java) } }
+    val restored = remember {
+        prefs.getString(key, null)?.let { draftJson.fromJson(it, DocumentDraft::class.java) }
+            ?.takeIf { it.subject == subject && data.domain.reviews.none { review -> review.id == it.id } }
+    }
     var draft by remember { mutableStateOf(restored ?: original) }
     var history by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -69,7 +72,9 @@ internal fun DocumentEditor(actions: JournalActions, subject: Subject, selected:
             TextButton(onClick = { picking = true }) { Text("+ Джерело") }
             TextButton(onClick = { preview = !preview }) { Text(if (preview) "Редагувати" else "Перегляд") }
         }
-        if (restored != null && selected.any { it !in draft.sources }) {
+        if (restored != null) Text("Чернетку відновлено", Modifier.padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.labelSmall)
+        if (selected.any { q -> draft.sources.none { it.ref == q.ref } }) {
             TextButton(onClick = { persist(draft.copy(sources = (draft.sources + selected).distinctBy { it.ref })) }) {
                 Text("Додати вибрані джерела до чернетки")
             }
@@ -114,7 +119,8 @@ internal fun DocumentEditor(actions: JournalActions, subject: Subject, selected:
                 }
             }
             val unchanged = draft.text == draft.original
-            Button(enabled = current, onClick = { save(unchanged) }) {
+            val missing = selected.any { q -> draft.sources.none { it.ref == q.ref } }
+            Button(enabled = current && !missing, onClick = { save(unchanged) }) {
                 Text(if (unchanged) "Враховано без змін" else "Оновити")
             }
         }

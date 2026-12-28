@@ -29,7 +29,10 @@ internal object WorkspaceBackup {
         if (backup.version == 1) require(backup.workspace.journalEntries.all { it.syntaxVersion == JournalSyntax.LEGACY })
         if (backup.version < 3) require(backup.workspace.journalEntries.none { it.needsReview })
         if (backup.version < 4) require(backup.workspace.journalNetwork == JournalNetwork())
-        if (backup.version < 5) require(backup.workspace.domain == JournalDomain())
+        if (backup.version < 5) {
+            require(backup.workspace.domain == JournalDomain())
+            require(backup.workspace.actions.none { it.cancelledAt != null })
+        }
         backup.workspace.validate()
         return backup.workspace
     }

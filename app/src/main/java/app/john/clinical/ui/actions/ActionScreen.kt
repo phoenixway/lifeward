@@ -64,9 +64,11 @@ internal fun ActionScreen(
             ) {
                 item("action-fields") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (action.cancelledAt != null) Text("План скасовано · " +
+                            app.john.clinical.ui.components.formatDate(action.cancelledAt))
                         RelatedMaterials(journal, action.subject(challenge.caseId))
                         Row {
-                            if (!action.done) TextButton(onClick = { register = true }) { Text("Виконати") }
+                            if (!action.done && action.cancelledAt == null) TextButton(onClick = { register = true }) { Text("Виконати") }
                             else TextButton(onClick = { journal.submit({}) { it.reopen(action) } }) { Text("Відкрити знову") }
                             TextButton(onClick = { journal.fromBoard(action, null) }) { Text("+ Запис журналу") }
                         }
@@ -81,6 +83,9 @@ internal fun ActionScreen(
                     }
                 }
                 noteRows(notes, openNote)
+                if (!action.done && action.cancelledAt == null) item("cancel-action") {
+                    TextButton(onClick = { journal.submit({}) { it.cancelPlan(action) } }) { Text("Скасувати запланований захід") }
+                }
                 item("delete-action") {
                     TextButton(onClick = { deleting = true }) {
                         Text("Видалити захід", color = MaterialTheme.colorScheme.error)
