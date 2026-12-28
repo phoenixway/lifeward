@@ -1,8 +1,6 @@
 package app.john.clinical.data
 
 import app.john.clinical.model.*
-import app.john.clinical.model.JournalIndex
-import app.john.clinical.model.validateBlocks
 
 import android.app.Application
 import android.content.ContentValues

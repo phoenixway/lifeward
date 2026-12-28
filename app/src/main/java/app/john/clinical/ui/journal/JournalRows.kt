@@ -37,8 +37,7 @@ internal fun LazyListScope.journalRows(
     challengeTitle: (JournalEntry) -> String?,
     open: JournalActions,
     copy: (JournalEntry) -> Unit,
-    executions: List<Execution> = emptyList(),
-    readings: List<List<ObservationSession>> = emptyList(),
+    groups: Map<LocalDate, List<JournalMoment>> = journalTimeline(entries),
     stickyDates: Boolean = false,
     fragments: Map<String, List<Int>> = emptyMap(),
     selectedIds: Set<String> = emptySet(),
@@ -46,10 +45,6 @@ internal fun LazyListScope.journalRows(
 ) {
     val zone = ZoneId.systemDefault()
     val currentYear = LocalDate.now(zone).year
-    val timeline = (entries.map { JournalMoment(it.occurredAt, entry = it) } +
-        executions.map { JournalMoment(it.timestamp, event = it) } +
-        readings.map { JournalMoment(it.first().timestamp, readings = it) }).sortedByDescending { it.time }
-    val groups = timeline.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
     groups.forEach { (date, dayEntries) ->
         val dateKey = "journal-date-$date"
         if (stickyDates) stickyHeader(key = dateKey) {
@@ -71,26 +66,21 @@ internal fun LazyListScope.journalRows(
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        for (moment in dayEntries) {
-            if (moment.readings.isNotEmpty()) {
-                item("measurement-" + moment.readings.first().id) { ObservationRow(open, moment.readings) }
-                continue
-            }
+        items(dayEntries.size, key = { dayEntries[it].key }) { position ->
+            val moment = dayEntries[position]
             val event = moment.event
-            if (event != null) {
-                item("execution-${event.id}") {
-                    Column(Modifier.padding(vertical = 6.dp)) {
-                        val owner = open.index.subjects.challenge(event.subject)
-                        Text("Виконано · " + owner?.title.orEmpty(), style = MaterialTheme.typography.labelMedium)
-                        if (event.occurredAt == null) Text("Зареєстровано " + formatDate(event.recordedAt))
-                        SubjectButton(open, event.subject)
-                        HorizontalDivider()
-                    }
+            if (moment.readings.isNotEmpty()) {
+                ObservationRow(open, moment.readings)
+            } else if (event != null) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    val owner = open.index.subjects.challenge(event.subject)
+                    Text("Виконано · " + owner?.title.orEmpty(), style = MaterialTheme.typography.labelMedium)
+                    if (event.occurredAt == null) Text("Зареєстровано " + formatDate(event.recordedAt))
+                    SubjectButton(open, event.subject)
+                    HorizontalDivider()
                 }
-                continue
-            }
-            val entry = requireNotNull(moment.entry)
-            item("journal-entry-${entry.id}") {
+            } else {
+                val entry = requireNotNull(moment.entry)
                 JournalRow(
                     entry, icons, Instant.ofEpochMilli(entry.occurredAt).atZone(zone).format(journalTime),
                     challengeTitle(entry), { open.edit(entry.id) }, { copy(entry) },
@@ -304,5 +294,24 @@ private fun EntryLinks(entry: JournalEntry, actions: JournalActions, fragments: 
     }
 }
 
-private data class JournalMoment(val time: Long, val entry: JournalEntry? = null, val event: Execution? = null,
-    val readings: List<ObservationSession> = emptyList())
+internal data class JournalMoment(
+    val time: Long, val entry: JournalEntry? = null, val event: Execution? = null,
+    val readings: List<ObservationSession> = emptyList(),
+) {
+    val key get() = when {
+        entry != null -> "journal-entry-" + entry.id
+        event != null -> "execution-" + event.id
+        else -> "measurement-" + readings.first().id
+    }
+}
+
+internal fun journalTimeline(
+    entries: List<JournalEntry>, executions: List<Execution> = emptyList(),
+    measurements: List<ObservationSession> = emptyList(), zone: ZoneId = ZoneId.systemDefault(),
+): Map<LocalDate, List<JournalMoment>> {
+    val readings = measurements.groupBy { it.series ?: it.id }.values
+    val timeline = (entries.map { JournalMoment(it.occurredAt, entry = it) } +
+        executions.map { JournalMoment(it.timestamp, event = it) } +
+        readings.map { JournalMoment(it.first().timestamp, readings = it) }).sortedByDescending { it.time }
+    return timeline.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
+}

@@ -130,7 +130,9 @@ private fun JohnApp(model: ClinicalViewModel = viewModel()) {
                 title = "Замінити всі дані?",
                 text = "У копії кейсів — ${incoming.cases.size}, з них в архіві — ${incoming.cases.count { it.archivedAt != null }}. " +
                     "Викликів — ${incoming.challenges.size}, заходів — ${incoming.actions.size}, " +
-                    "нотаток — ${incoming.notes.size}, записів журналу — ${incoming.journalEntries.size}.\n\n" +
+                    "нотаток — ${incoming.notes.size}, записів журналу — ${incoming.journalEntries.size}, " +
+                    "сесій спостережень — ${incoming.observations.sessions.size}, " +
+                    "параметрів — ${incoming.catalog.latest.size}.\n\n" +
                     "Поточні дані й налаштування буде повністю замінено. Скасувати цю дію неможливо.",
                 label = "Замінити все",
                 dismiss = model::cancelImport,

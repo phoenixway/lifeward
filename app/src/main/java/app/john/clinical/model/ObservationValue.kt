@@ -59,7 +59,10 @@ data class ObservationValue(
         status != ValueStatus.VALUE -> status.label
         number != null -> number.display() + if (p.unit.isBlank()) "" else " " + p.unit
         flag != null -> if (flag) p.yes else p.no
-        else -> (optionIds.map { id -> p.options.single { it.id == id }.name } + listOfNotNull(text)).joinToString(", ")
+        else -> (optionIds.map { id ->
+            val option = p.options.single { it.id == id }
+            listOf(option.code, option.name).filter { it.isNotBlank() }.joinToString(" · ")
+        } + listOfNotNull(text)).joinToString(", ")
     }
 }
 

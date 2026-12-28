@@ -41,6 +41,8 @@ internal fun ObservationHub(
         }?.takeIf { it.caseId == caseId && it.operation !in index.operations })
     }
     var form by rememberSaveable { mutableStateOf(false) }
+    var multiple by rememberSaveable { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var configuring by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(linked != null) }
     var detail by rememberSaveable { mutableStateOf(initial) }
@@ -85,6 +87,7 @@ internal fun ObservationHub(
             SourceList(actions, sources)
             if (pending != null) TextButton(onClick = { form = true }) { Text("Продовжити чернетку · " + draft!!.context.timeLabel()) }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
+                FilterChip(multiple, { multiple = !multiple; selected = arrayListOf() }, label = { Text("Кілька") })
                 TextButton(onClick = { configuring = true }) { Text("Словник і набори") }
                 TextButton(onClick = { history = true }) { Text("Історія й інтервали") }
             }
@@ -105,7 +108,7 @@ internal fun ObservationHub(
                     }
                 }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp)) {
-                    items(catalog.presets.sortedByDescending { it.pinned }) { set ->
+                    if (!multiple) items(catalog.presets.sortedByDescending { it.pinned }) { set ->
                         Column(Modifier.fillMaxWidth().clickable { choose(set.parameters) }.padding(vertical = 10.dp)) {
                             Text((if (set.pinned) "★ " else "") + set.name + " · набір · " + set.parameters.size,
                                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -118,8 +121,12 @@ internal fun ObservationHub(
                             in recent -> "◷ "
                             else -> ""
                         }
-                        Row(Modifier.fillMaxWidth().clickable { choose(listOf(p.id)) }.padding(vertical = 14.dp),
+                        Row(Modifier.fillMaxWidth().clickable {
+                            if (!multiple) choose(listOf(p.id))
+                            else selected = ArrayList(if (p.id in selected) selected - p.id else selected + p.id)
+                        }.padding(vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically) {
+                            if (multiple) Checkbox(p.id in selected, null)
                             Text(label + p.name, Modifier.weight(1f))
                             Text(p.unit.ifBlank { p.kind.label }, style = MaterialTheme.typography.labelMedium)
                         }
@@ -127,6 +134,8 @@ internal fun ObservationHub(
                     }
                 }
             }
+            if (multiple) Button(onClick = { choose(selected) }, enabled = selected.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth()) { Text("Ввести значення · " + selected.size) }
             if (configuring) CatalogEditor(actions) { configuring = false }
         }
     }
@@ -200,7 +209,8 @@ internal fun StructuredIndicator(actions: JournalActions, sessions: List<Observa
     if (sessions.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }) {
-        Text("Структуровано · ${sessions.sumOf { it.current.values.size }}")
+        val changed = sessions.any { s -> s.current.sources.any { actions.index.state(s.caseId, it) != QuoteState.CURRENT } }
+        Text("Структуровано · " + sessions.sumOf { it.current.values.size } + if (changed) " · Джерело змінилося" else "")
     }
     if (open) ObservationHub(actions, linked = sessions) { open = false }
 }
@@ -250,13 +260,20 @@ private fun ObservationDetails(actions: JournalActions, session: ObservationSess
                         val p = versions.getValue(row.version)
                         Text(p.name + " · v" + catalog.number(p) + " · " + p.behavior.label)
                         Text(row.value.display(p), style = MaterialTheme.typography.titleMedium)
+                        if (p.kind == ValueKind.ORDINAL) {
+                            p.options.filter { it.id in row.value.optionIds && it.description.isNotBlank() }.forEach {
+                                Text(it.description, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         if (p.behavior == TemporalBehavior.INTERVAL)
                             Text(row.end?.let { "Завершено " + observationTime(it) } ?: "Завершення не зареєстровано")
                     }
                 }
                 Text("Джерело · " + meta.source.label)
-                for (info in listOf(meta.method, meta.tags.joinToString(", "), meta.comment, meta.note))
-                    if (info.isNotBlank()) Text(info)
+                if (meta.method.isNotBlank()) Text("Метод · " + meta.method)
+                if (meta.tags.isNotEmpty()) Text("Контекст · " + meta.tags.joinToString(", "))
+                if (meta.comment.isNotBlank()) Text("Уточнення · " + meta.comment)
+                if (meta.note.isNotBlank()) Text("Примітка · " + meta.note)
                 SourceList(actions, revision.sources)
             }
         }

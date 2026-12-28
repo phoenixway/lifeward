@@ -67,7 +67,9 @@ internal fun ObservationForm(
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             ObservationClock(draft, ::update)
             TextButton(onClick = { details = !details }) { Text(if (details) "Згорнути" else "Контекст") }
-            TextButton(onClick = { discard = true }) { Text("Відкинути") }
+            if (draft.series != null && draft.editing == null && draft.inputs.isEmpty()) {
+                TextButton(onClick = finish) { Text("Завершити серію") }
+            } else TextButton(onClick = { discard = true }) { Text("Відкинути") }
         }
         if (draft.sources.isNotEmpty()) SourceList(actions, draft.sources)
         if (series.isNotEmpty()) {

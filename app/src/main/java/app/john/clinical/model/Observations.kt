@@ -167,7 +167,11 @@ internal fun Workspace.record(
     repeatSource: Boolean = false, void: Boolean = false,
 ): Workspace {
     val index = observations.index
-    if (draft.operation in index.operations) return this
+    val committed = index.revisions[draft.operation]
+    if (committed != null) {
+        require(committed.caseId == draft.caseId && committed.id == (draft.editing ?: draft.operation))
+        return this
+    }
     require(draft.timeConfirmed) { "Підтвердьте або уточніть час" }
     val before = draft.editing?.let { index.byId.getValue(it) }
     require(before?.current?.operation == draft.base && before?.current?.void != true) { "Спостереження змінилося" }
@@ -185,6 +189,7 @@ internal fun Workspace.record(
         void = true, reason = draft.reason) else ObservationRevision(draft.operation, now, draft.context,
         draft.values(versions, before), draft.sources, draft.reason)
     revision.validateValues(versions.fields(draft.roots), catalog.contexts, now)
+    require(draft.series == null || draft.series !in index.byId || index.byId.getValue(draft.series).series == draft.series)
     val series = draft.series?.let { index.bySeries[it]?.firstOrNull() }
     require(series == null || (series.caseId == draft.caseId && series.roots == draft.roots))
     val session = if (before == null) ObservationSession(draft.operation, draft.caseId, draft.series,
@@ -271,7 +276,8 @@ internal fun Workspace.validateObservations() {
     require(index.byId.size == observations.sessions.size)
     require(index.operations.size == observations.sessions.sumOf { it.history.size })
     for (s in observations.sessions) {
-        require(s.id.isNotBlank() && s.caseId in caseIds && s.history.first().operation == s.id)
+        require(s.id.isNotBlank() && s.caseId in caseIds && s.history.isNotEmpty() && s.history.first().operation == s.id)
+        require(s.roots.map { versions.getValue(it).id }.distinct().size == s.roots.size)
         require(s.series == null || s.series.isNotBlank())
         val fields = versions.fields(s.roots)
         val keys = mutableMapOf<Pair<String, String>, String>()
@@ -296,7 +302,8 @@ internal fun Workspace.validateObservations() {
             }
         }
     }
-    for (series in index.bySeries.values) require(series.all {
-        it.caseId == series.first().caseId && it.roots == series.first().roots
-    })
+    for ((id, series) in index.bySeries) {
+        require(id !in index.byId || index.byId.getValue(id).series == id)
+        require(series.all { it.caseId == series.first().caseId && it.roots == series.first().roots })
+    }
 }

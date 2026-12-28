@@ -1,6 +1,9 @@
 package app.john.clinical.ui.journal
 
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.ZoneId
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,7 +49,7 @@ internal fun JournalScreen(
         var hideReadings by rememberSaveable { mutableStateOf(false) }
         if (observe) ObservationHub(openEntry) { observe = false }
         val readings = remember(data.observations, case.id) {
-            data.observations.index.projected[case.id].orEmpty().groupBy { it.series ?: it.id }.values.toList()
+            data.observations.index.projected[case.id].orEmpty()
         }
         val shown = if (hideReadings || review || tag != null || (types.isNotEmpty() && "observation" !in types))
             emptyList() else readings
@@ -55,6 +58,10 @@ internal fun JournalScreen(
             entries.mapNotNull { entry -> filter.fragments(entry)?.let { entry.id to it } }.toMap()
         }
         val visible = remember(matches, entries) { entries.filter { it.id in matches } }
+        val zone = ZoneId.systemDefault()
+        val timeline by produceState(journalTimeline(emptyList()), visible, projected, shown, zone) {
+            value = withContext(Dispatchers.Default) { journalTimeline(visible, projected, shown, zone) }
+        }
         var selectedIds by rememberSaveable(case.id) { mutableStateOf(arrayListOf<String>()) }
         val selection = remember(selectedIds) { selectedIds.toSet() }
         val selectedEntries = visible.filter { it.id in selection }
@@ -108,7 +115,7 @@ internal fun JournalScreen(
                     visible, data.journalTagIcons, data::journalChallengeTitle, openEntry,
                     fragments = matches,
                     copy = { copyMarkdown(data.exportJournalEntry(it)) },
-                    executions = projected, readings = shown, stickyDates = true,
+                    groups = timeline, stickyDates = true,
                     selectedIds = activeIds,
                     toggleSelection = { id ->
                         selectedIds = ArrayList(if (id in activeIds) activeIds - id else activeIds + id)

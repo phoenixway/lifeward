@@ -1,6 +1,7 @@
 package app.john.clinical
 
 import app.john.clinical.data.*
+import app.john.clinical.ui.journal.journalTimeline
 import app.john.clinical.model.*
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -126,6 +127,9 @@ class ObservationTest {
         }
         val sessions = ws.observations.index.bySeries.getValue("series")
         assertEquals(5, sessions.size)
+        val timeline = journalTimeline(emptyList(), measurements = ws.observations.index.projected.getValue(patient.id))
+        assertEquals(5, timeline.values.single().single().readings.size)
+        reject { ws.record(first.copy(caseId = "other"), now) }
         assertEquals(9, sessions.take(3).flatMap { it.group(pressure.version) }.distinctBy { it.id }.size)
         assertEquals(5, ws.observations.index.history(patient.id, pulse.id, catalog).size)
         val last = sessions.last()
@@ -190,6 +194,8 @@ class ObservationTest {
         reject { data.record(input.copy(timeConfirmed = false), now) }
         val ws = restored(data.record(retry(input), now))
         assertEquals(saved, ws.journalEntries.single())
+        assertEquals(1, journalTimeline(ws.journalEntries,
+            measurements = ws.observations.index.projected[patient.id].orEmpty()).values.flatten().size)
         assertTrue(ws.observations.index.projected.isEmpty())
         assertEquals(3, ws.observations.index.byBlock.getValue(quotes.first().ref).single().current.values.size)
         assertEquals(quotes.first(), JournalIndex(ws).current(patient.id, quotes.first().ref))
