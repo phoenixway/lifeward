@@ -46,6 +46,14 @@ private val clock = Regex("""(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?
 private val relative = Regex("""(?<!\d)(\d{1,4}) (хв|хвилин|год|годин) тому\b""")
 private val uncertain = Regex("""(?iu)(?:^|[^\p{L}])(?:не|ні|якщо|чи|хочу|очікую|повторити|ціль\p{L}*|раніше|вчора|завтра|бул[аои]?|буде|стане|через|можливо|план\p{L}*|попередн\p{L}*|версія|номер|if|not|target|yesterday|plan|previous)(?:$|[^\p{L}])|[?№]|[0-9]+[./][0-9]+[./][0-9]+""")
 private val protected = Regex("""(?i)https?://|www\.|^\s*>|[«»"\x60]|^\s*(?:~{3,})""")
+// Never start an unprefixed rule on the fractional part, range tail or unsigned part.
+private fun String.valueStart(i: Int): Boolean {
+    val before = getOrNull(i - 1)
+    if (before != null && before in "+−-–≈~<>≤≥=") return false
+    if (before != null && before in ".,/:" && getOrNull(i - 2)?.isDigit() == true) return false
+    return true
+}
+
 private val lineBreak = Regex("""\r\n?|\n""")
 
 internal fun documentKey(entry: JournalEntry) =
@@ -74,8 +82,7 @@ private fun suggested(text: String, entry: Long, zone: ZoneId): SuggestedTime? {
 
 internal class ObservationRecognizer(catalog: ParameterCatalog) {
     private val matcher = RuleMatcher(catalog)
-    internal val catalogKey = recognitionKey(*catalog.latest.values.map { it.version }.sorted().toTypedArray(),
-        *catalog.archived.sorted().toTypedArray())
+    internal val catalogKey = recognitionKey(catalog.latest.values.map { it.version }.sorted(), catalog.archived.sorted())
 
     fun recognize(original: JournalEntry, only: Set<String>? = null, zone: ZoneId = ZoneId.systemDefault(),
         check: () -> Unit = {}): RecognitionResult {
@@ -153,7 +160,7 @@ internal class ObservationRecognizer(catalog: ParameterCatalog) {
                         val patterns = matcher.prefixes.at(text, i)
                         for (pattern in patterns) matcher.match(line, i, pattern)?.let(hits::add)
                         attempts += patterns.size
-                        if (i == start || text[i].isDigit() || text[i] in "~≈<>≤≥+-−") {
+                        if (text.valueStart(i)) {
                             for (pattern in matcher.unprefixed) matcher.match(line, i, pattern)?.let(hits::add)
                             attempts += matcher.unprefixed.size
                         }
@@ -176,7 +183,8 @@ internal class ObservationRecognizer(catalog: ParameterCatalog) {
                     val begin = line.offset(group.minOf { it.start }) + base
                     val end = line.offset(group.maxOf { it.end }) + base
                     val choices = group.map { it.proposal }
-                    val key = recognitionKey("local-v1", document, saved.id, begin, end, catalogKey)
+                    val signature = choices.joinToString { it.parameter.version }
+                    val key = recognitionKey("local-v1", document, saved.id, begin, end, signature)
                     rows += ObservationCandidate(key, source, begin until end, choices, proposed, warnings,
                         series, document, catalogKey)
                 }

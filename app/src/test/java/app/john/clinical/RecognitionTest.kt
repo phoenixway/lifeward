@@ -85,7 +85,16 @@ class RecognitionTest {
             if (expected != actual.joinToString(";")) errors += "$sample → $actual"
         }
         println("LW_CORPUS docs=" + (positive.size + negative.size) + " tp=$tp fp=$fp fn=$fn unclear=$unclear")
+        if (errors.isNotEmpty()) println("LW_CORPUS_ERRORS " + errors)
         assertEquals(emptyList<String>(), errors)
+    }
+
+    @Test fun suffixCannotRestartInsideNumber() {
+        for (raw in listOf("38,4", "38.40", "−3.20", "28–32", "~34", "≤35")) {
+            val hit = hits(raw + "°C").single()
+            assertTrue(hit.clear)
+            assertEquals("temp=" + raw, hit.signature())
+        }
     }
 
     @Test fun liraAndBackup() {

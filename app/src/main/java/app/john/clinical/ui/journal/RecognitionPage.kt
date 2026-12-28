@@ -260,6 +260,7 @@ private fun CandidateRow(
         Column(Modifier.weight(1f).clickable { expanded = !expanded }.padding(vertical = 8.dp)) {
             Text((if (c.series == null) "" else "Серія · ") + p.name, style = MaterialTheme.typography.titleSmall)
             Text(d.preview(catalog), style = MaterialTheme.typography.bodyMedium)
+            if (row.proposal.units.isNotEmpty()) Text(row.proposal.units.joinToString(), style = MaterialTheme.typography.bodySmall)
             Text(if (d.timeConfirmed) d.context.timeLabel() else "Уточніть час",
                 style = MaterialTheme.typography.labelMedium)
             Text(c.fragment, maxLines = 2, color = MaterialTheme.colorScheme.primary)
@@ -295,6 +296,7 @@ private fun CandidateRow(
     if (editing) JournalPage("Перевірити · " + p.name, { editing = false }) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp)) {
             Text(c.fragment)
+            Text(c.source.caption)
             Text(row.proposal.quality.label + " · " + row.proposal.rule)
             Text(row.proposal.units.joinToString())
             for (warning in c.warnings + listOfNotNull(row.proposal.warning, row.previous.conflict))

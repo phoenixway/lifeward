@@ -107,7 +107,10 @@ internal class RuleMatcher(catalog: ParameterCatalog) {
                             }
                             if (p.unit.isNotBlank()) unitLabels += p.unit + " зі словника"
                         }
-                        if (text.numericTail(pos) || !text.boundary(pos)) return incomplete("Перевірте запис числа")
+                        if (text.numericTail(pos) || !text.boundary(pos)) {
+                            inputs.remove(key)
+                            return incomplete("Перевірте запис числа")
+                        }
                     } else if (p.unit.isNotBlank()) {
                         val suffix = normalizedRule(literal)
                         if (suffix.isNotEmpty() && suffix in units.getValue(p.version)) unitLabels += suffix
@@ -148,6 +151,11 @@ internal class RuleMatcher(catalog: ParameterCatalog) {
             }
         }
         if (pos <= start || !text.boundary(pos)) return null
+        if (pattern.prefix.isEmpty() && !inSeries && pattern.slots.first().kind.numeric &&
+            start > 0 && text[start - 1] == ' ' && text.getOrNull(start - 2) in listOf('~', '≈', '≤', '≥', '<', '>', '–', '-')) {
+            quality = MatchQuality.AMBIGUOUS
+            issue = "Уточніть модифікатор"
+        }
         if (pattern.bare && !inSeries) {
             if (start != text.skipSpace(0) || text.skipSpace(pos) != text.length) return null
             quality = MatchQuality.AMBIGUOUS
