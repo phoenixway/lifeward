@@ -48,6 +48,7 @@ internal fun JournalEditorHost(
     var browse by rememberSaveable { mutableStateOf<String?>(null) }
     var initialBlock by rememberSaveable { mutableStateOf<Int?>(null) }
     var target by rememberSaveable { mutableStateOf<Int?>(null) }
+    var undoType by remember { mutableStateOf<JournalDraft?>(null) }
     val actions = JournalActions(
         edit = { target = null; openedId = it },
         blocks = { entryId, index -> initialBlock = index; browse = entryId },
@@ -64,11 +65,8 @@ internal fun JournalEditorHost(
                     val draft = drafts.getString(key, null)?.let(JournalDraft.Companion::decode)
                         ?: JournalDraft(source.forEditing(), emptyMap())
                     val located = draft.locate(source, orders)
-                    val editing = JournalEditing(draft.entry.markdown)
-                    val first = located?.minOrNull()
-                    val offset = first?.let {
-                        parseJournal(draft.entry.markdown, draft.entry.syntaxVersion)[it].sourceRange.first
-                    }
+                    val editing = JournalEditing(draft.entry.markdown, draft.entry.syntaxVersion)
+                    val offset = located?.minOrNull()?.let { editing.blocks[it].sourceRange.first }
                     val edit = if (type != null && offset != null && located != null)
                         editing.retype(located, type, offset) else null
                     when {
@@ -76,7 +74,10 @@ internal fun JournalEditorHost(
                             "У чернетці блок змінився. Перевірте текст у редакторі.", Toast.LENGTH_LONG).show()
                         type != null && edit == null -> Toast.makeText(context,
                             "Перевірте межі блока та розмітку коду в редакторі.", Toast.LENGTH_LONG).show()
-                        edit != null -> drafts.edit().putString(key, draft.apply(edit, source).encode()).apply()
+                        edit != null -> {
+                            undoType = draft
+                            drafts.edit().putString(key, draft.apply(edit, source).encode()).apply()
+                        }
                     }
                     target = edit?.start ?: offset
                     browse = null
@@ -116,7 +117,10 @@ internal fun JournalEditorHost(
             if (drafts.getString(newKey, null) == id) edit.remove(newKey)
             edit.apply()
         }
-        fun persist(next: JournalDraft) {
+        fun persist(next: JournalDraft, explicit: Boolean = false) {
+            if (next.entry.markdown != draft.entry.markdown || next.entry.syntaxVersion != draft.entry.syntaxVersion) {
+                undoType = if (explicit) draft else null
+            }
             draft = next
             if (next.entry == original && next.iconChanges.isEmpty()) {
                 clearDraft()
@@ -130,7 +134,7 @@ internal fun JournalEditorHost(
             persist(draft.copy(entry = next, iconChanges = changes,
                 explicitIds = draft.explicitIds.takeIf { next.syntaxVersion == draft.entry.syntaxVersion }))
         }
-        val close = { if (openedId == id) openedId = null }
+        val close = { if (openedId == id) { undoType = null; openedId = null } }
         val finish: () -> Unit = {
             clearDraft()
             close()
@@ -181,6 +185,14 @@ internal fun JournalEditorHost(
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Дії запису", tint = Mint) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        undoType?.takeIf { it.entry.id == id }?.let { before ->
+                            DropdownMenuItem(text = { Text("Скасувати зміну блока") }, onClick = {
+                                menu = false
+                                undoType = null
+                                persist(draft.copy(entry = record.copy(markdown = before.entry.markdown),
+                                    explicitIds = before.explicitIds))
+                            })
+                        }
                         DropdownMenuItem(
                             text = { Text("Зберегти для опрацювання") },
                             enabled = record.markdown.isNotBlank(),
@@ -241,7 +253,7 @@ internal fun JournalEditorHost(
                 record.markdown, { persist(draft.type(it)) },
                 Modifier.fillMaxWidth().weight(1f), suggestions = popular, fillHeight = true,
                 initialPosition = target, positioned = { target = null },
-                semanticChange = { persist(draft.apply(it, entry)) },
+                semanticChange = { persist(draft.apply(it, entry), explicit = true) },
                 journalPreview = preview, journalSyntax = record.syntaxVersion, togglePreview = {
                     focus.clearFocus()
                     preview = !preview

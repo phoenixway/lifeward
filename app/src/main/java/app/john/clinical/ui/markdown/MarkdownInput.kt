@@ -85,6 +85,7 @@ internal fun MarkdownInput(
         } else AndroidView(
             factory = { viewContext ->
                 MarkdownEditText(viewContext, editor).apply {
+                    binding = true
                     selectionChanged = { start, end ->
                         cursor = if (start == end) start else -1
                         if (!binding && journalPreview != null && start >= 0 && end >= 0) {
@@ -113,6 +114,7 @@ internal fun MarkdownInput(
                             else currentOnChange(next)
                         }
                     }
+                    binding = false
                     field = this
                 }
             },

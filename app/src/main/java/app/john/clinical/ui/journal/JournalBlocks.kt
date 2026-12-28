@@ -93,7 +93,7 @@ internal fun JournalBlocks(
                     if (orders.size == 1) TextButton(onClick = { edit(orders, null) }) { Text("Редагувати") }
                     Spacer(Modifier.weight(1f))
                     Box {
-                        FilledButton(onClick = { menu = true }) { Text("Дії · ${orders.size}") }
+                        Button(onClick = { menu = true }) { Text("Дії · ${orders.size}") }
                         DropdownMenu(menu, { menu = false }) {
                             for (op in BlockOperation.entries) {
                                 if (!op.available(entry, selected, marked)) continue

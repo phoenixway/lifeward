@@ -30,8 +30,8 @@ private data class Patch(val start: Int, val end: Int, val replacement: String) 
 }
 
 // Selection ends are exclusive. A cursor immediately after the last character still belongs to the line.
-internal class JournalEditing(private val source: String) {
-    private val document = scanJournal(source)
+internal class JournalEditing(private val source: String, private val version: Int = JournalSyntax.CURRENT) {
+    private val document = scanJournal(source, version)
     val blocks = document.blocks
     private val eol = source.lineEnd(0).let { source.substring(it, source.afterBreak(it)).ifEmpty { "\n" } }
 
@@ -53,7 +53,7 @@ internal class JournalEditing(private val source: String) {
     }
 
     fun apply(type: JournalType, start: Int, end: Int = start, mode: BlockInput = BlockInput.APPLY): JournalEdit? {
-        if (start !in 0..source.length || end !in 0..source.length) return null
+        if (version != JournalSyntax.CURRENT || start !in 0..source.length || end !in 0..source.length) return null
         val first = minOf(start, end)
         val last = maxOf(start, end)
         val current = active(first)
@@ -102,7 +102,7 @@ internal class JournalEditing(private val source: String) {
     }
 
     fun retype(orders: Set<Int>, type: JournalType, start: Int, end: Int = start): JournalEdit? {
-        if (orders.isEmpty() || orders.any { it !in blocks.indices }) return null
+        if (version != JournalSyntax.CURRENT || orders.isEmpty() || orders.any { it !in blocks.indices }) return null
         val patches = mutableListOf<Patch>()
         val retired = mutableSetOf<Int>()
         val targets = mutableMapOf<Int, Int>()

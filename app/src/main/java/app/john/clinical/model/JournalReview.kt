@@ -84,9 +84,8 @@ internal enum class BlockOperation(val title: String, val multiple: Boolean = tr
 }
 
 internal fun JournalEntry.copyBlocks(orders: Set<Int>, source: Boolean): String {
-    val editing = JournalEditing(markdown)
-    val blocks = if (syntaxVersion == JournalSyntax.LEGACY) parseJournal(markdown, syntaxVersion) else editing.blocks
-    val selected = blocks.filterIndexed { order, _ -> order in orders }
+    val editing = JournalEditing(markdown, syntaxVersion)
+    val selected = editing.blocks.filterIndexed { order, _ -> order in orders }
     return buildString {
         selected.forEachIndexed { index, block ->
             if (index > 0) append('\n')
