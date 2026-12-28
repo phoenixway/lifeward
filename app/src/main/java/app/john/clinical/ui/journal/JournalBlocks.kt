@@ -27,9 +27,11 @@ internal class JournalActions(
     val index: JournalIndex,
     val caseId: String,
     val change: ChangeWorkspace,
+    val copyText: (String) -> Unit,
     val jump: (BlockSnapshot) -> Unit,
     val history: (BlockSnapshot) -> Unit,
     val reply: (List<BlockSnapshot>, Continuation) -> Unit,
+    val fromBoard: (ClinicalAction?, Execution?) -> Unit,
     val resume: (() -> Unit)?,
     val delete: (JournalEntry, Boolean) -> Unit,
     val copyHistory: (JournalEntry) -> Unit,
@@ -84,6 +86,9 @@ internal fun JournalBlocks(
             actions.reply(snapshots, it)
         }
     }
+    if (operation == BlockOperation.USE) {
+        UseBlocks(actions, snapshots) { operation = null }
+    }
     if (operation == BlockOperation.LINK) {
         LinkEditor(actions, snapshots.single(), null, null) { operation = null }
     }
@@ -124,6 +129,7 @@ internal fun JournalBlocks(
                         }
                         if (block.content.isNotEmpty()) Text(block.content, style = MaterialTheme.typography.bodyMedium)
                         entry.blockIds?.getOrNull(index)?.let { id ->
+                            SubjectLinks(actions, actions.index.subjects.byBlock[BlockRef(entry.id, id)].orEmpty())
                             val links = actions.index.adjacent[BlockRef(entry.id, id)].orEmpty()
                             if (links.isNotEmpty()) TextButton(onClick = { actions.history(links.first().here) }) {
                                 Text("Пов’язана історія · ${links.size}")
@@ -149,7 +155,7 @@ internal fun JournalBlocks(
                                 DropdownMenuItem(text = { Text(op.title) }, onClick = {
                                     menu = false
                                     when (op) {
-                                        BlockOperation.CONTINUE, BlockOperation.LINK -> operation = op
+                                        BlockOperation.CONTINUE, BlockOperation.USE, BlockOperation.LINK -> operation = op
                                         BlockOperation.HISTORY -> actions.history(snapshots.single())
                                         BlockOperation.COPY, BlockOperation.COPY_SOURCE ->
                                             copy(entry.copyBlocks(orders, op == BlockOperation.COPY_SOURCE))

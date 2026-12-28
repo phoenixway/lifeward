@@ -24,16 +24,26 @@ internal object Continuations {
             option("Запланувати перевірку", "intention"), conclude),
         "question" to listOf(option("Відповісти на питання", "plain", Relation.ANSWERS),
             decision, option("Запланувати збір інформації", "intention")),
-        "decision" to listOf(option("Сформулювати захід", "intention", Relation.IMPLEMENTS), expect,
+        "decision" to listOf(option("Записати захід у журналі", "intention", Relation.IMPLEMENTS), expect,
             option("Визначити критерій перегляду", "reminder"),
             option("Переглянути рішення", "decision", Relation.REVISES)),
-        "intention" to listOf(option("Зафіксувати виконання", "execution", Relation.EXECUTION), expect,
+        "intention" to listOf(option("Записати виконання в журналі", "execution", Relation.EXECUTION), expect,
             option("Переглянути захід", "intention", Relation.REVISES)),
         "execution" to listOf(option("Зафіксувати результат", "outcome", Relation.OUTCOME), expect,
             option("Додати спостереження", "observation", Relation.RELATED)),
         "outcome" to listOf(interpret, option("Порівняти з очікуванням", "reflection"), conclude, decision),
         "reflection" to listOf(option("Узагальнити", "interpretation"), question, conclude, decision),
     )
+
+    fun recommended(types: List<String>): List<DomainUse> = when (types.distinct().singleOrNull()) {
+        "observation" -> listOf(DomainUse.MODEL, DomainUse.LINK_CHALLENGE, DomainUse.RESULT)
+        "interpretation" -> listOf(DomainUse.MODEL, DomainUse.STRATEGY)
+        "decision" -> listOf(DomainUse.ACTION, DomainUse.STRATEGY)
+        "intention" -> listOf(DomainUse.ACTION)
+        "execution" -> listOf(DomainUse.EXECUTE)
+        "outcome" -> listOf(DomainUse.RESULT, DomainUse.MODEL)
+        else -> listOf(DomainUse.MODEL, DomainUse.ACTION, DomainUse.CHALLENGE)
+    }
 
     fun forTypes(types: List<String>): List<Continuation> =
         (types.distinct().singleOrNull()?.let { suggestions[it] } ?: common).plus(reply).distinct()
@@ -52,4 +62,16 @@ internal data class ReplyContext(
         return copy(blockId = id, output = type, started = true,
             sources = if (reset) sources.map { it.copy(relation = Relation.RELATED.id) } else sources)
     }
+}
+
+internal enum class DomainUse(val label: String) {
+    CHALLENGE("Створити виклик"),
+    ACTION("Створити захід на дошці"),
+    LINK_CHALLENGE("Пов’язати з викликом"),
+    LINK_ACTION("Пов’язати із заходом"),
+    MODEL("Оновити модель ситуації"),
+    STRATEGY("Оновити стратегію"),
+    EXECUTE("Зареєструвати виконання заходу"),
+    EVIDENCE("Пов’язати з наявним виконанням"),
+    RESULT("Пов’язати як результат виконання")
 }

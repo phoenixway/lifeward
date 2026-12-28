@@ -38,6 +38,10 @@ internal fun JournalScreen(
         var types by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
         var review by rememberSaveable { mutableStateOf(false) }
         var tag by rememberSaveable { mutableStateOf<String?>(null) }
+        var hideEvents by rememberSaveable { mutableStateOf(false) }
+        val events = remember(data, case.id) { openEntry.index.subjects.projected(case.id) }
+        val projected = if (hideEvents || review || tag != null || (types.isNotEmpty() && "execution" !in types))
+            emptyList() else events
         val filter = JournalFilter(types.toSet(), review, tag)
         val matches = remember(entries, filter) {
             entries.mapNotNull { entry -> filter.fragments(entry)?.let { entry.id to it } }.toMap()
@@ -53,6 +57,9 @@ internal fun JournalScreen(
 
         Column(modifier) {
             EditorTopBar(if (selecting) "Вибрано · ${selectedEntries.size}" else "Журнал", leave) {
+                if (!selecting && events.isNotEmpty()) TextButton(onClick = { hideEvents = !hideEvents }) {
+                    Text(if (hideEvents) "+ Виконання" else "Сховати виконання", color = Mint)
+                }
                 if (selecting) {
                     CopyJournalButton("Копіювати вибрані записи у Markdown") {
                         copyMarkdown(data.exportJournal(selectedEntries))
@@ -70,7 +77,7 @@ internal fun JournalScreen(
                 tag = it.tag
             }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                if (visible.isEmpty()) {
+                if (visible.isEmpty() && projected.isEmpty()) {
                     item("empty-journal") {
                         Text(
                             if (filter.active) "Немає збігів" else "Поки що немає записів", Modifier.padding(vertical = 16.dp),
@@ -82,7 +89,7 @@ internal fun JournalScreen(
                     visible, data.journalTagIcons, data::journalChallengeTitle, openEntry,
                     fragments = matches,
                     copy = { copyMarkdown(data.exportJournalEntry(it)) },
-                    stickyDates = true,
+                    executions = projected, stickyDates = true,
                     selectedIds = activeIds,
                     toggleSelection = { id ->
                         selectedIds = ArrayList(if (id in activeIds) activeIds - id else activeIds + id)

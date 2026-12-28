@@ -14,8 +14,14 @@ data class Workspace(
     @Required val notes: List<MarkdownNote> = emptyList(),
     @Required val journalTagIcons: Map<String, String> = emptyMap(),
     @Required val journalEntries: List<JournalEntry> = emptyList(),
+    val domain: JournalDomain = JournalDomain(),
     val journalNetwork: JournalNetwork = JournalNetwork(),
 ) {
+    // One-save hint for local draft cleanup, excluded from both snapshot codecs.
+    @kotlinx.serialization.Transient
+    @kotlin.jvm.Transient
+    internal var keepDeletedQuotes: String? = null
+
     val activeCase get() = cases.find { it.id == activeCaseId && it.archivedAt == null }
 
     fun caseChallenges(caseId: String) = challenges.filter { it.caseId == caseId }
@@ -35,10 +41,12 @@ data class Workspace(
     fun updateCaseStatus(id: String, status: CaseStatus) =
         copy(cases = cases.map { if (it.id == id) it.copy(status = status) else it })
 
-    fun updateSituation(id: String, body: String) =
-        copy(cases = cases.map { case ->
+    fun updateSituation(id: String, body: String, now: Long = System.currentTimeMillis()): Workspace {
+        val subject = cases.find { it.id == id }?.modelSubject() ?: return this
+        return copy(cases = cases.map { case ->
             if (case.id == id) case.copy(situationModel = body.takeUnless { it.isBlank() }) else case
-        })
+        }).trackDocument(this, subject, now)
+    }
 
     fun selectCase(id: String) =
         if (cases.any { it.id == id && it.archivedAt == null }) copy(activeCaseId = id) else this
@@ -63,8 +71,9 @@ data class Workspace(
     private fun nextChallengeOrder(caseId: String, horizon: Horizon) =
         (challenges.filter { it.caseId == caseId && it.horizon == horizon }.maxOfOrNull { it.priorityOrder } ?: -1L) + 1
 
-    fun editChallenge(id: String, now: Long = System.currentTimeMillis(), edit: (ClinicalChallenge) -> ClinicalChallenge) =
-        copy(challenges = challenges.map { item ->
+    fun editChallenge(id: String, now: Long = System.currentTimeMillis(), edit: (ClinicalChallenge) -> ClinicalChallenge): Workspace {
+        val old = challenges.find { it.id == id } ?: return this
+        return copy(challenges = challenges.map { item ->
             if (item.id != id) item
             else {
                 val updated = edit(item)
@@ -76,11 +85,14 @@ data class Workspace(
                     updatedAt = now,
                 )
             }
-        })
+        }).trackDocument(this, old.subject(SubjectKind.MODEL), now)
+            .trackDocument(this, old.subject(SubjectKind.STRATEGY), now)
+    }
 
     fun deleteChallenge(id: String): Workspace {
         val title = challenges.find { it.id == id }?.title
         return copy(
+            domain = domain.remove(id, challengeActions(id).mapTo(hashSetOf()) { it.id }),
             challenges = challenges.filterNot { it.id == id },
             actions = actions.filterNot { it.challengeId == id },
             notes = notes.filterNot { it.owner.challengeId == id },
@@ -137,6 +149,7 @@ data class Workspace(
         copy(actions = actions.map { if (it.id == id) edit(it) else it })
 
     fun deleteAction(id: String) = copy(
+        domain = domain.remove(null, setOf(id)),
         actions = actions.filterNot { it.id == id },
         notes = notes.filterNot { it.owner.actionId == id },
     )

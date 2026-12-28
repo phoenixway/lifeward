@@ -61,33 +61,24 @@ internal fun JournalEditorHost(
         target = null
     }
     fun deleteEntry(source: JournalEntry, keep: Boolean, done: () -> Unit) {
-        change({ it.deleteJournalEntry(caseId, source.id, keep) }, {
-            val edit = drafts.edit().remove("entry/$caseId/${source.id}")
-            if (pending != null && !keep) {
-                val key = "entry/$caseId/$pending"
-                val draft = drafts.getString(key, null)?.let { JournalDraft.decode(it) }
-                val reply = draft?.reply
-                if (draft != null && reply != null) {
-                    val remaining = reply.sources.filterNot { it.snapshot.ref.entryId == source.id }
-                    edit.putString(key, draft.copy(reply = reply.copy(sources = remaining)).encode())
-                }
-            }
-            edit.apply()
-            done()
-        })
+        change({ it.deleteJournalEntry(caseId, source.id, keep) }, done)
+    }
+    fun begin(next: JournalDraft) {
+        drafts.edit().putString(replyKey, next.entry.id)
+            .putString("entry/$caseId/${next.entry.id}", next.encode()).apply()
+        target = next.entry.markdown.length
+        browse = null
+        openedId = next.entry.id
     }
     val actions = JournalActions(
-        index, caseId, change, jump = { jump = it }, history = { history = it },
+        index, caseId, change, copyText, jump = { jump = it }, history = { history = it },
         reply = { sources, choice ->
             if (pending != null) conflict = true
-            else {
-                val next = JournalDraft.continuation(sources, choice, challenge?.id)
-                drafts.edit().putString(replyKey, next.entry.id)
-                    .putString("entry/$caseId/${next.entry.id}", next.encode()).apply()
-                target = next.entry.markdown.length
-                browse = null
-                openedId = next.entry.id
-            }
+            else begin(JournalDraft.continuation(sources, choice, challenge?.id))
+        },
+        fromBoard = { action, event ->
+            if (pending != null) conflict = true
+            else begin(JournalDraft.fromBoard(caseId, action, event))
         },
         resume = if (pending == null) null else ({ resumeReply() }),
         delete = { source, keep -> deleteEntry(source, keep) {} },
@@ -161,7 +152,9 @@ internal fun JournalEditorHost(
             }
         }
         val changed = record != original || icons != data.journalTagIcons || draft.reply != null
-        val canSave = draft.canSave()
+        val stale = draft.execution?.let { it !in data.domain.executions || it.voidedAt != null } == true ||
+            draft.action?.let { it !in data.actions } == true
+        val canSave = draft.canSave() && !stale
         fun clearDraft() {
             val edit = drafts.edit().remove(draftKey)
             if (drafts.getString(replyKey, null) == id) edit.remove(replyKey)
@@ -193,11 +186,15 @@ internal fun JournalEditorHost(
         }
         fun save(mark: Boolean) {
             val saving = draft
-            change({ saving.commit(it, mark).copy(journalTagIcons = icons) }, {
+            change({ current ->
+                require(current.journalEntries.find { it.id == id } == entry)
+                require(saving.reply != null || record.challengeId == null || current.challenges.any { it.id == record.challengeId && it.caseId == caseId })
+                saving.commit(current, mark).copy(journalTagIcons = icons)
+            }, {
                 if (draft == saving) finish()
             })
         }
-        val challengeTitle = if (entry == null) challenge?.title else data.journalChallengeTitle(entry)
+        val challengeTitle = data.journalChallengeTitle(record)
         val popular = remember(data.journalEntries) {
             data.journalEntries.flatMap { it.allTags() }.groupingBy { it }.eachCount()
                 .entries.sortedByDescending { it.value }.map { it.key }
@@ -272,6 +269,19 @@ internal fun JournalEditorHost(
                     Icon(Icons.Default.Check, "Зберегти", tint = if (changed && canSave) Mint else Mint.copy(alpha = 0.45f))
                 }
             }
+            val boardTitle = draft.execution?.title ?: draft.action?.title
+            if (boardTitle != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val label = when {
+                        stale -> "Джерело змінилось"
+                        draft.execution != null -> "Результат · потрібен блок «Результат» або «Факт»"
+                        else -> "Захід"
+                    }
+                    Text("$label · $boardTitle", Modifier.weight(1f).padding(start = 12.dp),
+                        style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                    TextButton(onClick = { persist(draft.copy(execution = null, action = null)) }) { Text("Відв’язати") }
+                }
+            }
             if (draft.reply != null) ReplyBar(draft, actions, { persist(it) })
             if (restored != null && !typing && draft.reply == null) {
                 Text("Чернетку відновлено", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium)
@@ -290,7 +300,12 @@ internal fun JournalEditorHost(
                             }
                         }
                     }
-                    if (challengeTitle != null) Text("Виклик · $challengeTitle", Modifier.padding(horizontal = 16.dp), maxLines = 1)
+                    if (challengeTitle != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Виклик · $challengeTitle", Modifier.weight(1f).padding(start = 16.dp), maxLines = 1)
+                        if (entry == null) TextButton(onClick = { update(record.copy(challengeId = null)) }) {
+                            Text("Відв’язати")
+                        }
+                    }
                 }
                 TextField(
                     record.title, { update(record.copy(title = it)) },

@@ -27,6 +27,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import app.john.clinical.ui.components.formatDate
 import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -36,6 +37,7 @@ internal fun LazyListScope.journalRows(
     challengeTitle: (JournalEntry) -> String?,
     open: JournalActions,
     copy: (JournalEntry) -> Unit,
+    executions: List<Execution> = emptyList(),
     stickyDates: Boolean = false,
     fragments: Map<String, List<Int>> = emptyMap(),
     selectedIds: Set<String> = emptySet(),
@@ -43,7 +45,9 @@ internal fun LazyListScope.journalRows(
 ) {
     val zone = ZoneId.systemDefault()
     val currentYear = LocalDate.now(zone).year
-    val groups = entries.groupBy { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
+    val timeline = (entries.map { JournalMoment(it.occurredAt, entry = it) } +
+        executions.map { JournalMoment(it.timestamp, event = it) }).sortedByDescending { it.time }
+    val groups = timeline.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
     groups.forEach { (date, dayEntries) ->
         val dateKey = "journal-date-$date"
         if (stickyDates) stickyHeader(key = dateKey) {
@@ -65,7 +69,21 @@ internal fun LazyListScope.journalRows(
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        dayEntries.forEach { entry ->
+        for (moment in dayEntries) {
+            val event = moment.event
+            if (event != null) {
+                item("execution-${event.id}") {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        val owner = open.index.subjects.challenge(event.subject)
+                        Text("Виконано · " + owner?.title.orEmpty(), style = MaterialTheme.typography.labelMedium)
+                        if (event.occurredAt == null) Text("Зареєстровано " + formatDate(event.recordedAt))
+                        SubjectButton(open, event.subject)
+                        HorizontalDivider()
+                    }
+                }
+                continue
+            }
+            val entry = requireNotNull(moment.entry)
             item("journal-entry-${entry.id}") {
                 JournalRow(
                     entry, icons, Instant.ofEpochMilli(entry.occurredAt).atZone(zone).format(journalTime),
@@ -188,6 +206,9 @@ private fun JournalRow(
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
             )
         }
+        if (!selecting) SubjectLinks(actions, actions.index.subjects.byEntry[entry.id].orEmpty().filter {
+            expanded || fragments.isEmpty() || actions.index.block(entry.caseId, it.quote.ref)?.order in fragments
+        })
         if (!selecting) EntryLinks(entry, actions, if (expanded) emptyList() else fragments)
         MarkdownPreview(
             entry.markdown, Modifier.fillMaxWidth(), highlightTags = true,
@@ -262,3 +283,5 @@ private fun EntryLinks(entry: JournalEntry, actions: JournalActions, fragments: 
         Text(if (more) "Згорнути" else "Ще блоків зі зв’язками · ${visible.size - 1}")
     }
 }
+
+private data class JournalMoment(val time: Long, val entry: JournalEntry? = null, val event: Execution? = null)

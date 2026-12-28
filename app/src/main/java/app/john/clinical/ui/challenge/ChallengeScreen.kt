@@ -36,7 +36,7 @@ import app.john.clinical.ui.actions.ActionsTab
 import app.john.clinical.ui.components.Confirm
 import app.john.clinical.ui.components.EditorTopBar
 import app.john.clinical.ui.journal.JournalEditorHost
-import app.john.clinical.ui.journal.JournalActions
+import app.john.clinical.ui.journal.*
 import app.john.clinical.ui.notes.NoteEditorHost
 import app.john.clinical.ui.notes.noteRows
 
@@ -149,7 +149,7 @@ private fun ChallengeContent(
     val action = actions.find { it.id == actionId }
     if (action != null) {
         key(action.id) {
-            ActionScreen(data, item, action, change, { actionId = null }, modifier)
+            ActionScreen(data, item, action, change, { actionId = null }, modifier, openEntry)
         }
         return
     }
@@ -185,7 +185,7 @@ private fun ChallengeContent(
             BackHandler(onBack = goBack)
             when (prompt) {
                 "discard" -> Confirm("Вийти без збереження?", "Зміни виклику буде втрачено.", "Вийти", { prompt = null }, back)
-                "delete" -> Confirm("Видалити виклик?", "Виклик, його заходи та нотатки буде видалено.", "Видалити", { prompt = null }) {
+                "delete" -> Confirm("Видалити виклик?", "Буде видалено виклик, заходи, виконання, історію моделей і стратегії, зв’язки та нотатки. Записи журналу залишаться.", "Видалити", { prompt = null }) {
                     change({ it.deleteChallenge(item.id) }, back)
                 }
                 "defer" -> DeferDialog(dismiss = { prompt = null }) { until ->
@@ -207,7 +207,7 @@ private fun ChallengeContent(
                 }
                 if (tab == ChallengeTab.ACTIONS) {
                     tabState.SaveableStateProvider("actions") {
-                        ActionsTab(item.id, actions, change, open = { actionId = it }, modifier = Modifier.weight(1f))
+                        ActionsTab(openEntry, item.id, actions, change, open = { actionId = it }, modifier = Modifier.weight(1f))
                     }
                 } else key(tab) {
                     LazyColumn(
@@ -216,15 +216,18 @@ private fun ChallengeContent(
                     ) {
                         when (tab) {
                             ChallengeTab.MODEL -> item("model") {
+                                DocumentAccess(openEntry, item.subject(SubjectKind.MODEL))
                                 ChallengeMarkdown("Модель ситуації", model, modelPreview, { modelPreview = !modelPreview }) {
                                     model = it
                                 }
                             }
                             ChallengeTab.STRATEGY -> item("response") {
+                                DocumentAccess(openEntry, item.subject(SubjectKind.STRATEGY))
                                 ChallengeMarkdown("Стратегія", response, preview, { preview = !preview }) { response = it }
                             }
                             ChallengeTab.DETAILS -> {
                                 item("details") {
+                                    RelatedMaterials(openEntry, item.subject())
                                     ChallengeDetails(item, draft, changed, edit = {
                                         title = it.title
                                         horizon = it.horizon
@@ -250,7 +253,8 @@ private fun ChallengeContent(
                         ) {
                             Text("Є незбережені зміни", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                             Button(enabled = title.isNotBlank(), onClick = {
-                                change({ it.editChallenge(item.id) { current ->
+                                change({ require(item in it.challenges)
+                                    it.editChallenge(item.id) { current ->
                                     current.copy(
                                         title = draft.title, horizon = draft.horizon, status = draft.status,
                                         situationModel = draft.situationModel,

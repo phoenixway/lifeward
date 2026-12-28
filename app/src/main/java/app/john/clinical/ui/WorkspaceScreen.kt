@@ -7,7 +7,7 @@ import app.john.clinical.ui.board.BoardScreen
 import app.john.clinical.ui.cases.CaseEditor
 import app.john.clinical.ui.cases.CasesScreen
 import app.john.clinical.ui.challenge.ChallengeScreen
-import app.john.clinical.ui.journal.JournalScreen
+import app.john.clinical.ui.journal.*
 import app.john.clinical.ui.notes.CaseNotesScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -82,23 +82,6 @@ internal fun WorkspaceScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val page = Modifier.widthIn(max = 640.dp).fillMaxSize()
             when {
-                situation != null -> {
-                    val close = { situationId = null }
-                    app.john.clinical.ui.markdown.MarkdownDocumentEditor(
-                        editorTitle = "Модель ситуації",
-                        initialTitle = "",
-                        initialMarkdown = situation.situationModel.orEmpty(),
-                        titleRequired = false,
-                        deleteLabel = "",
-                        back = close,
-                        save = { _, body ->
-                            change({ it.updateSituation(situation.id, body) }, close)
-                        },
-                        delete = null,
-                        modifier = page,
-                        bodyOnly = true,
-                    )
-                }
                 journalCase != null -> JournalScreen(workspace, journalCase, change, { journalCaseId = null }, copyMarkdown, page)
                 notesCase != null -> CaseNotesScreen(workspace, notesCase, change, { notesCaseId = null }, page)
                 challenge != null -> ChallengeScreen(
@@ -112,14 +95,19 @@ internal fun WorkspaceScreen(
                     )
                 }
                 active != null -> screenState.SaveableStateProvider(active.id) {
-                    BoardScreen(
-                        workspace, active, change, open = { challengeId = it.id },
-                        close = showCases, edit = { caseDialog = active.id }, export = { export(active) },
-                        openNotes = { openNotes(active) },
-                        openSituation = { situationId = active.id },
-                        openJournal = { journalCaseId = active.id },
-                        modifier = page,
-                    )
+                    JournalEditorHost(workspace, active.id, change, page, copyMarkdown) { journal, addEntry ->
+                        if (situation != null && situation.id == active.id) {
+                            DocumentEditor(journal, active.modelSubject(), emptyList()) { situationId = null }
+                        }
+                        BoardScreen(
+                            workspace, active, change, open = { challengeId = it.id },
+                            close = showCases, edit = { caseDialog = active.id }, export = { export(active) },
+                            openNotes = { openNotes(active) },
+                            openSituation = { situationId = active.id },
+                            openJournal = { journalCaseId = active.id },
+                            addEntry = addEntry, modifier = page,
+                        )
+                    }
                 }
                 else -> Column(
                     page.padding(horizontal = 20.dp),

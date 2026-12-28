@@ -1,5 +1,6 @@
 package app.john.clinical.ui.actions
 
+import app.john.clinical.ui.journal.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,8 +26,11 @@ internal fun ActionScreen(
     change: ChangeWorkspace,
     back: () -> Unit,
     modifier: Modifier,
+    journal: JournalActions,
 ) {
     NoteEditorHost(data, NoteOwner(challenge.caseId, challenge.id, action.id), change, modifier) { notes, openNote ->
+        var register by rememberSaveable { mutableStateOf(false) }
+        if (register) RegisterExecution(journal, action, emptyList()) { register = false }
         var title by rememberSaveable { mutableStateOf(action.title) }
         var note by rememberSaveable { mutableStateOf(action.note) }
         var discard by rememberSaveable { mutableStateOf(false) }
@@ -38,7 +42,7 @@ internal fun ActionScreen(
             Confirm("Вийти без збереження?", "Зміни заходу буде втрачено.", "Вийти", { discard = false }, back)
         }
         if (deleting) {
-            Confirm("Видалити захід?", "Захід і його нотатки буде видалено.", "Видалити", { deleting = false }) {
+            Confirm("Видалити захід?", "Захід, нотатки, виконання та зв’язки буде видалено. Записи журналу залишаться.", "Видалити", { deleting = false }) {
                 change({ it.deleteAction(action.id) }, back)
             }
         }
@@ -60,6 +64,15 @@ internal fun ActionScreen(
             ) {
                 item("action-fields") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RelatedMaterials(journal, action.subject(challenge.caseId))
+                        Row {
+                            if (!action.done) TextButton(onClick = { register = true }) { Text("Виконати") }
+                            else TextButton(onClick = { journal.submit({}) { it.reopen(action) } }) { Text("Відкрити знову") }
+                            TextButton(onClick = { journal.fromBoard(action, null) }) { Text("+ Запис журналу") }
+                        }
+                        val last = journal.index.subjects.byAction[action.id]?.lastOrNull()
+                        if (last != null) SubjectButton(journal, last.subject)
+                        else if (action.done) Text("Виконано · час невідомий")
                         EntryField(title, { title = it }, "Текст заходу", Modifier.fillMaxWidth(),
                             singleLine = false, minLines = 4, maxLines = 10)
                         EntryField(note, { note = it }, "Примітка", Modifier.fillMaxWidth(),

@@ -68,6 +68,7 @@ internal fun BoardScreen(
     openNotes: () -> Unit,
     openJournal: () -> Unit,
     openSituation: () -> Unit,
+    addEntry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var filter by rememberSaveable { mutableStateOf<Horizon?>(null) }
@@ -105,7 +106,7 @@ internal fun BoardScreen(
         }
     }
     Column(modifier) {
-        CaseTopBar(case.patient, close, edit, export, openNotes, openJournal, openSituation)
+        CaseTopBar(case.patient, close, edit, export, openNotes, openJournal, openSituation, addEntry)
         CaseStatusMenu(case, change)
         HorizonFilter(filter) {
             filter = it

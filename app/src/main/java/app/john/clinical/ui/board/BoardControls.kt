@@ -40,6 +40,7 @@ internal fun CaseTopBar(
     openNotes: () -> Unit,
     openJournal: () -> Unit,
     openSituation: () -> Unit,
+    addEntry: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -52,6 +53,7 @@ internal fun CaseTopBar(
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         IconButton(onClick = close) { Icon(Icons.Default.Close, "Закрити кейс", tint = Mint) }
         SituationButton(openSituation)
+        IconButton(onClick = addEntry) { Icon(Icons.Default.Add, "Новий запис журналу", tint = Mint) }
         IconButton(onClick = openJournal) { Icon(painterResource(R.drawable.ic_journal), "Журнал кейсу", tint = Mint) }
         Box {
             IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Дії кейсу", tint = Mint) }

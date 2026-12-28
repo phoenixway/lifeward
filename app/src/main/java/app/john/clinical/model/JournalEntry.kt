@@ -52,7 +52,8 @@ fun Workspace.saveJournalEntry(
         else edited.copy(blockIds = explicitIds).also { it.savedBlocks() }
         this[index] = identified.keepReview(markForReview)
     }
-    return copy(journalEntries = updated, journalNetwork = journalNetwork.edited(current, updated[index]))
+    return copy(journalEntries = updated, domain = domain.edited(current, updated[index]),
+        journalNetwork = journalNetwork.edited(current, updated[index]))
 }
 
 fun Workspace.deleteJournalEntry(caseId: String, id: String, keepQuotes: Boolean = false): Workspace {
@@ -67,7 +68,10 @@ fun Workspace.deleteJournalEntry(caseId: String, id: String, keepQuotes: Boolean
         (!keepQuotes && (link.source in removed || link.target in removed)) ||
             (from.lost == LostBlock.ENTRY_DELETED && to.lost == LostBlock.ENTRY_DELETED)
     }
-    return copy(journalEntries = journalEntries.filterNot { it.id == id }, journalNetwork = network.retain(remaining))
+    return copy(domain = domain.removeEntry(id, keepQuotes),
+        journalEntries = journalEntries.filterNot { it.id == id }, journalNetwork = network.retain(remaining)).also {
+        if (keepQuotes) it.keepDeletedQuotes = id
+    }
 }
 
 internal val journalTag = Regex("""(?<![\p{L}\p{M}\p{N}_#])#([\p{L}\p{M}\p{N}_-]+)""")

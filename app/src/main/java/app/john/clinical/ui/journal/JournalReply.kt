@@ -44,8 +44,9 @@ internal fun ReplyBar(draft: JournalDraft, actions: JournalActions, update: (Jou
     val first = sources.firstOrNull()
     val changed = sources.any { actions.index.state(actions.caseId, it.snapshot) != QuoteState.CURRENT }
     val title = when {
-        first == null -> "Додати джерело"
         order == null && draft.explicitIds.orEmpty().isNotEmpty() -> "Виберіть блок відповіді"
+        first == null && (draft.action != null || draft.execution != null) -> "Блок · ${(order ?: 0) + 1} · Джерела"
+        first == null -> "Додати джерело"
         changed -> "Джерело змінилося · Перевірити"
         sources.size > 1 -> "На підставі ${sources.size} блоків"
         else -> Relation.get(first.relation).direct + " · " + first.snapshot.caption

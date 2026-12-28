@@ -10,6 +10,8 @@ internal data class JournalDraft(
     // Populated only after an explicit transformation on an addressable document.
     val explicitIds: List<String>? = null,
     val reply: ReplyContext? = null,
+    val execution: Execution? = null,
+    val action: ClinicalAction? = null,
 ) {
     fun encode(): String = gson.toJson(copy(entry = entry.forEditing()))
 
@@ -64,9 +66,10 @@ internal data class JournalDraft(
         if (entry.markdown.isBlank()) return false
         if (reply == null) return true
         val blocks = parseJournal(entry.markdown, entry.syntaxVersion)
-        if (reply.sources.isEmpty()) return blocks.any { it.content.isNotBlank() }
+        if (reply.sources.isEmpty() && execution == null && action == null) return blocks.any { it.content.isNotBlank() }
         val block = blocks.getOrNull(replyOrder() ?: return false) ?: return false
-        return block.content.isNotBlank() && block.type.id == reply.output
+        return block.content.isNotBlank() && block.type.id == reply.output &&
+            (execution == null || block.type.id in setOf("outcome", "observation"))
     }
 
     fun commit(data: Workspace, mark: Boolean): Workspace {
@@ -78,10 +81,22 @@ internal data class JournalDraft(
         }
         val saved = data.saveJournalEntry(entry.copy(challengeId = owner), markForReview = mark)
         val newEntry = saved.journalEntries.single { it.id == entry.id }
-        if (reply.sources.isEmpty()) return saved
+        if (reply.sources.isEmpty() && execution == null && action == null) return saved
         val block = newEntry.savedBlocks()[requireNotNull(replyOrder())]
-        val index = JournalIndex(saved)
-        return saved.connect(reply.sources.map { source ->
+        val linked = when {
+            execution != null -> {
+                require(execution in data.domain.executions && execution.caseId == entry.caseId)
+                saved.attach(execution.subject, listOf(newEntry.snapshot(block)), Relation.OUTCOME)
+            }
+            action != null -> {
+                require(action in data.actions)
+                saved.attach(action.subject(entry.caseId), listOf(newEntry.snapshot(block)))
+            }
+            else -> saved
+        }
+        if (reply.sources.isEmpty()) return linked
+        val index = JournalIndex(linked)
+        return linked.connect(reply.sources.map { source ->
             val quote = source.snapshot
             val target = when (index.state(entry.caseId, quote)) {
                 QuoteState.INVALID -> error("Invalid source")
@@ -108,6 +123,17 @@ internal data class JournalDraft(
     }
 
     companion object {
+        fun fromBoard(caseId: String, action: ClinicalAction?, execution: Execution?): JournalDraft {
+            require((action == null) != (execution == null))
+            val type = if (execution == null) JournalSyntax.plain else Continuations.type("outcome")
+            val prefix = if (execution == null) "" else type.marker + " "
+            val entry = JournalEntry(UUID.randomUUID().toString(), caseId, System.currentTimeMillis(),
+                "", prefix, syntaxVersion = JournalSyntax.CURRENT)
+            val ids = entry.withBlockIds(null).blockIds.orEmpty()
+            return JournalDraft(entry, emptyMap(), ids, ReplyContext(emptyList(), ids.singleOrNull(), type.id, false),
+                execution, action)
+        }
+
         fun continuation(sources: List<BlockSnapshot>, option: Continuation, challengeId: String? = null): JournalDraft {
             val caseId = sources.first().caseId
             require(sources.all { it.caseId == caseId && it.content.isNotBlank() })

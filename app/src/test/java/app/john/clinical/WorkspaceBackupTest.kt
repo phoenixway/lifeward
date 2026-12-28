@@ -58,7 +58,7 @@ class WorkspaceBackupTest {
         val file = export(Workspace())
         for (invalid in listOf(
             "{}", file.dropLast(1), file + "{}", file.replace("app.john.clinical", "other"),
-            file.replace("\"version\":4", "\"version\":5"), file.replace("\"cases\":[],", ""),
+            file.replace("\"version\":5", "\"version\":6"), file.replace("\"cases\":[],", ""),
             file.replace("SYSTEM", "UNKNOWN"), file.replace("\"cases\":[]", "\"cases\":[null]"),
         )) {
             assertThrows(IllegalArgumentException::class.java) { read(invalid) }

@@ -95,6 +95,7 @@ internal fun JournalEntry.snapshot(block: SavedJournalBlock) = BlockSnapshot(
 )
 
 internal class JournalIndex(val data: Workspace) {
+    val subjects by lazy { DomainIndex(data) }
     val entries = data.journalEntries.associateBy { it.id }
     private val cache = mutableMapOf<String, Map<String, SavedJournalBlock>>()
     private val network = data.journalNetwork
@@ -134,6 +135,7 @@ internal class JournalIndex(val data: Workspace) {
     }
 
     fun validate() {
+        subjects.validate(this)
         require(entries.size == data.journalEntries.size)
         val cases = data.cases.mapTo(mutableSetOf()) { it.id }
         val used = mutableSetOf<String>()

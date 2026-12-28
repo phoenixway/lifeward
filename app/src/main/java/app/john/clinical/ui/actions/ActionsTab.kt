@@ -20,6 +20,7 @@ import app.john.clinical.ui.components.ReorderableList
 
 @Composable
 internal fun ActionsTab(
+    journal: app.john.clinical.ui.journal.JournalActions,
     challengeId: String,
     actions: List<ClinicalAction>,
     change: ChangeWorkspace,
@@ -84,7 +85,7 @@ internal fun ActionsTab(
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                actionRows(actions, change, sorting, open, draggedId, drop)
+                actionRows(actions, change, journal, sorting, open, draggedId, drop)
             }
         }
         HorizontalDivider()

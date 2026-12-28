@@ -33,6 +33,30 @@ internal object WorkspaceCodec {
 }
 
 private class ClinicalStore(context: Context) : SQLiteOpenHelper(context, "clinical.db", null, 1) {
+    private val drafts = context.getSharedPreferences("journal-drafts", Context.MODE_PRIVATE)
+
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        db.execSQL("CREATE TABLE IF NOT EXISTS draft_cleanup (payload TEXT NOT NULL)")
+        finishCleanup(db)
+    }
+
+    private fun finishCleanup(db: SQLiteDatabase) {
+        val pending = db.rawQuery("SELECT payload FROM draft_cleanup", null).use {
+            if (it.moveToFirst()) it.getString(0) else return
+        }
+        val cleanup = draftJson.fromJson(pending, DraftCleanup::class.java)
+        val edit = drafts.edit()
+        if (cleanup.clear) edit.clear()
+        else for ((key, value) in drafts.all) {
+            if (value !is String) continue
+            val next = cleanup.clean(key, value)
+            if (next != value) edit.putString(key, next)
+        }
+        check(edit.commit())
+        db.delete("draft_cleanup", null, null)
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE workspace (part INTEGER PRIMARY KEY, payload BLOB NOT NULL)")
     }
@@ -41,7 +65,12 @@ private class ClinicalStore(context: Context) : SQLiteOpenHelper(context, "clini
         error("Unsupported schema migration: ${oldVersion} to ${newVersion}")
     }
 
-    fun load(): Workspace = readableDatabase.query(
+    fun load(): Workspace {
+        finishCleanup(writableDatabase)
+        return readSnapshot()
+    }
+
+    private fun readSnapshot(): Workspace = readableDatabase.query(
         "workspace", arrayOf("payload"), null, null, null, null, "part ASC",
     ).use { cursor ->
         if (!cursor.moveToFirst()) return@use Workspace()
@@ -52,9 +81,11 @@ private class ClinicalStore(context: Context) : SQLiteOpenHelper(context, "clini
         WorkspaceCodec.decode(snapshot.toString(Charsets.UTF_8.name()))
     }
 
-    fun save(workspace: Workspace) {
+    fun save(workspace: Workspace, before: Workspace? = null) {
+        val cleanup = DraftCleanup.between(before, workspace)
         val snapshot = WorkspaceCodec.encode(workspace).toByteArray(Charsets.UTF_8)
         val db = writableDatabase
+        finishCleanup(db)
         db.beginTransaction()
         try {
             db.delete("workspace", null, null)
@@ -67,12 +98,22 @@ private class ClinicalStore(context: Context) : SQLiteOpenHelper(context, "clini
                 }
                 db.insertOrThrow("workspace", null, values)
             }
+            if (cleanup != null) {
+                db.execSQL("INSERT INTO draft_cleanup VALUES (?)", arrayOf(draftJson.toJson(cleanup)))
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
+        if (cleanup != null) try {
+            finishCleanup(db)
+        } catch (error: Exception) {
+            throw PendingCleanup(error)
+        }
     }
 }
+
+private class PendingCleanup(cause: Exception) : Exception(cause)
 
 data class WorkspaceUi(
     val workspace: Workspace? = null,
@@ -114,10 +155,16 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
                 val current = mutableUi.value.workspace ?: return@withLock
                 try {
                     val next = update(current)
-                    if (next != current) withContext(Dispatchers.IO) { store.save(next) }
+                    if (next != current) withContext(Dispatchers.IO) { store.save(next, current) }
                     mutableUi.value = mutableUi.value.copy(workspace = next, message = null)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
+                } catch (_: PendingCleanup) {
+                    load()
+                    return@withLock
+                } catch (_: IllegalArgumentException) {
+                    message("Дані змінилися або дія вже виконана. Перевірте джерела й відкрийте форму знову.")
+                    return@withLock
                 } catch (_: Exception) {
                     message("Не вдалося зберегти зміни. Спробуйте ще раз.")
                     return@withLock
@@ -146,7 +193,6 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
     fun confirmImport() = transfer("Не вдалося відновити дані. Поточну базу збережено.") { state ->
         val incoming = checkNotNull(state.pendingImport)
         store.save(incoming)
-        getApplication<Application>().getSharedPreferences("journal-drafts", Context.MODE_PRIVATE).edit().clear().apply()
         WorkspaceUi(incoming, loading = false, message = "Дані відновлено", restoreCount = state.restoreCount + 1)
     }
 
@@ -160,6 +206,9 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
                     withContext(Dispatchers.IO) { operation(state) }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
+                } catch (_: PendingCleanup) {
+                    load()
+                    WorkspaceUi()
                 } catch (_: Exception) {
                     state.copy(pendingImport = null, message = error)
                 }
