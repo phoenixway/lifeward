@@ -14,6 +14,7 @@ data class Workspace(
     @Required val notes: List<MarkdownNote> = emptyList(),
     @Required val journalTagIcons: Map<String, String> = emptyMap(),
     @Required val journalEntries: List<JournalEntry> = emptyList(),
+    val journalNetwork: JournalNetwork = JournalNetwork(),
 ) {
     val activeCase get() = cases.find { it.id == activeCaseId && it.archivedAt == null }
 

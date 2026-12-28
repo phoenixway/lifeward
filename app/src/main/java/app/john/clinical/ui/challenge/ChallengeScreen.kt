@@ -236,7 +236,7 @@ private fun ChallengeContent(
                                     }, defer = { prompt = "defer" }, delete = { prompt = "delete" })
                                 }
                                 noteRows(notes, openNote)
-                                challengeJournalRows(data, item, change, copyMarkdown, openEntry, addEntry)
+                                challengeJournalRows(data, item, copyMarkdown, openEntry, addEntry)
                             }
                             ChallengeTab.ACTIONS -> Unit
                         }

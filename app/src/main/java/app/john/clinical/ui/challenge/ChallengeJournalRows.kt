@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.john.clinical.ChangeWorkspace
 import app.john.clinical.markdown.exportJournalEntry
 import app.john.clinical.model.*
 import app.john.clinical.ui.journal.journalRows
@@ -16,7 +15,6 @@ import app.john.clinical.ui.journal.JournalActions
 internal fun LazyListScope.challengeJournalRows(
     data: Workspace,
     challenge: ClinicalChallenge,
-    change: ChangeWorkspace,
     copyMarkdown: (String) -> Unit,
     open: JournalActions,
     add: () -> Unit,
@@ -36,6 +34,5 @@ internal fun LazyListScope.challengeJournalRows(
         challengeTitle = { null },
         open = open,
         copy = { copyMarkdown(data.exportJournalEntry(it)) },
-        delete = { id -> change({ it.deleteJournalEntry(challenge.caseId, id) }, {}) },
     )
 }

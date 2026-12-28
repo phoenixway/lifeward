@@ -1,8 +1,6 @@
 package app.john.clinical.markdown
 
-import app.john.clinical.model.JournalEntry
-import app.john.clinical.model.Workspace
-import app.john.clinical.model.journalChallengeTitle
+import app.john.clinical.model.*
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -31,3 +29,27 @@ internal fun StringBuilder.appendJournalEntries(data: Workspace, entries: List<J
 }
 
 private val exportDate = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm XXX", Locale.ROOT)
+
+internal fun Workspace.exportWithRelations(entry: JournalEntry): String = buildString {
+    append(exportJournalEntry(entry))
+    val index = JournalIndex(this@exportWithRelations)
+    val zone = ZoneId.systemDefault()
+    fun quote(snapshot: BlockSnapshot) {
+        val type = Continuations.type(snapshot.type).label
+        val time = Instant.ofEpochMilli(snapshot.occurredAt).atZone(zone).format(exportDate)
+        val state = index.state(entry.caseId, snapshot).label
+        appendLine("> $type · $time $state".trimEnd())
+        snapshot.content.lineSequence().forEach { appendLine("> $it") }
+        appendLine()
+    }
+    appendLine("\n## Історичні цитати")
+    val seen = mutableSetOf<String>()
+    for (ref in index.byEntry[entry.id].orEmpty()) {
+        for (connection in index.adjacent[ref].orEmpty()) {
+            if (!seen.add(connection.link.id)) continue
+            quote(connection.here)
+            appendLine("**${connection.label}**")
+            quote(connection.other)
+        }
+    }
+}

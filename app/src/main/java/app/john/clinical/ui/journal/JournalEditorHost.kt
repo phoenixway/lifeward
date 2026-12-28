@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import app.john.clinical.ui.Mint
-import app.john.clinical.ui.components.Confirm
 import app.john.clinical.ui.components.EditorTopBar
 import app.john.clinical.data.JournalDraft
 import app.john.clinical.data.forEditing
@@ -25,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import app.john.clinical.ChangeWorkspace
 import app.john.clinical.model.*
+import app.john.clinical.markdown.exportWithRelations
 import app.john.clinical.ui.components.formatDate
 import app.john.clinical.ui.components.pickDateTime
 import app.john.clinical.ui.markdown.MarkdownInput
@@ -49,16 +49,65 @@ internal fun JournalEditorHost(
     var initialBlock by rememberSaveable { mutableStateOf<Int?>(null) }
     var target by rememberSaveable { mutableStateOf<Int?>(null) }
     var undoType by remember { mutableStateOf<JournalDraft?>(null) }
+    val index = remember(data) { JournalIndex(data) }
+    val replyKey = "reply/$caseId"
+    val pending = drafts.getString(replyKey, null)?.takeUnless { it in index.entries }
+    var history by remember { mutableStateOf<BlockSnapshot?>(null) }
+    var jump by remember { mutableStateOf<BlockSnapshot?>(null) }
+    var conflict by remember { mutableStateOf(false) }
+    fun resumeReply() {
+        browse = null
+        openedId = pending
+        target = null
+    }
+    fun deleteEntry(source: JournalEntry, keep: Boolean, done: () -> Unit) {
+        change({ it.deleteJournalEntry(caseId, source.id, keep) }, {
+            val edit = drafts.edit().remove("entry/$caseId/${source.id}")
+            if (pending != null && !keep) {
+                val key = "entry/$caseId/$pending"
+                val draft = drafts.getString(key, null)?.let { JournalDraft.decode(it) }
+                val reply = draft?.reply
+                if (draft != null && reply != null) {
+                    val remaining = reply.sources.filterNot { it.snapshot.ref.entryId == source.id }
+                    edit.putString(key, draft.copy(reply = reply.copy(sources = remaining)).encode())
+                }
+            }
+            edit.apply()
+            done()
+        })
+    }
     val actions = JournalActions(
+        index, caseId, change, jump = { jump = it }, history = { history = it },
+        reply = { sources, choice ->
+            if (pending != null) conflict = true
+            else {
+                val next = JournalDraft.continuation(sources, choice, challenge?.id)
+                drafts.edit().putString(replyKey, next.entry.id)
+                    .putString("entry/$caseId/${next.entry.id}", next.encode()).apply()
+                target = next.entry.markdown.length
+                browse = null
+                openedId = next.entry.id
+            }
+        },
+        resume = if (pending == null) null else ({ resumeReply() }),
+        delete = { source, keep -> deleteEntry(source, keep) {} },
+        copyHistory = { copyText(data.exportWithRelations(it)) },
         edit = { target = null; openedId = it },
-        blocks = { entryId, index -> initialBlock = index; browse = entryId },
+        browse = { entryId, order -> initialBlock = order; browse = entryId },
         mark = { entry, mark, orders -> change({ it.reviewJournalEntry(entry, mark, orders) }, {}) },
     )
+    if (conflict) AlertDialog(onDismissRequest = { conflict = false },
+        title = { Text("Є незавершена відповідь") },
+        text = { Text("Завершіть її або додайте вибрані джерела в редакторі відповіді.") },
+        confirmButton = { TextButton(onClick = { conflict = false; resumeReply() }) { Text("Відкрити чернетку") } },
+        dismissButton = { TextButton(onClick = { conflict = false }) { Text("Скасувати") } })
+    history?.let { RelatedHistory(actions, it) { history = null } }
+    jump?.let { OriginalBlock(index, it) { jump = null } }
     val id = openedId
     if (id == null) {
         val source = data.journalEntries.find { it.caseId == caseId && it.id == browse }
         if (source != null) {
-            JournalBlocks(source, initialBlock, modifier, { browse = null }, copyText,
+            JournalBlocks(actions, source, initialBlock, modifier, { browse = null }, copyText,
                 mark = { mark, orders -> actions.mark(source, mark, orders) },
                 edit = { orders, type ->
                     val key = "entry/$caseId/${source.id}"
@@ -111,9 +160,11 @@ internal fun JournalEditorHost(
                 iconChanges.forEach { (tag, icon) -> if (icon == null) remove(tag) else put(tag, icon) }
             }
         }
-        val changed = record != original || icons != data.journalTagIcons
+        val changed = record != original || icons != data.journalTagIcons || draft.reply != null
+        val canSave = draft.canSave()
         fun clearDraft() {
             val edit = drafts.edit().remove(draftKey)
+            if (drafts.getString(replyKey, null) == id) edit.remove(replyKey)
             if (drafts.getString(newKey, null) == id) edit.remove(newKey)
             edit.apply()
         }
@@ -121,13 +172,14 @@ internal fun JournalEditorHost(
             if (next.entry.markdown != draft.entry.markdown || next.entry.syntaxVersion != draft.entry.syntaxVersion) {
                 undoType = if (explicit) draft else null
             }
+            if (draft.reply?.sources != next.reply?.sources && !explicit) undoType = null
             draft = next
-            if (next.entry == original && next.iconChanges.isEmpty()) {
+            if (next.reply == null && next.entry == original && next.iconChanges.isEmpty()) {
                 clearDraft()
                 return
             }
             val edit = drafts.edit().putString(draftKey, next.encode())
-            if (entry == null) edit.putString(newKey, id)
+            if (entry == null) edit.putString(if (next.reply == null) newKey else replyKey, id)
             edit.apply()
         }
         fun update(next: JournalEntry, changes: Map<String, String?> = draft.iconChanges) {
@@ -141,7 +193,7 @@ internal fun JournalEditorHost(
         }
         fun save(mark: Boolean) {
             val saving = draft
-            change({ it.saveJournalEntry(saving.entry, saving.explicitIds, mark).copy(journalTagIcons = icons) }, {
+            change({ saving.commit(it, mark).copy(journalTagIcons = icons) }, {
                 if (draft == saving) finish()
             })
         }
@@ -169,19 +221,19 @@ internal fun JournalEditorHost(
             AlertDialog(
                 onDismissRequest = { discard = false },
                 title = { Text("Залишити чернетку?") },
-                text = { Text("Щоб продовжити, знову відкрийте цей запис або натисніть «Новий запис» там, де його створили.") },
+                text = { Text(if (draft.reply != null) "Відкрийте «Чернетка відповіді» в журналі кейсу." else "Щоб продовжити, знову відкрийте цей запис або натисніть «Новий запис» там, де його створили.") },
                 confirmButton = { TextButton(onClick = close) { Text("Залишити") } },
                 dismissButton = { TextButton(onClick = finish) { Text("Відкинути") } },
             )
         }
-        if (deleting) {
-            Confirm("Видалити запис?", "Запис і його чернетку буде видалено.", "Видалити", { deleting = false }) {
+        if (deleting && entry != null) {
+            DeleteJournalDialog({ deleting = false }) { keep ->
                 deleting = false
-                change({ it.deleteJournalEntry(caseId, id) }, finish)
+                deleteEntry(entry, keep, finish)
             }
         }
         Column(modifier) {
-            EditorTopBar(if (entry == null) "Новий запис" else "Запис журналу", back) {
+            EditorTopBar(if (draft.reply != null) "Продовження" else if (entry == null) "Новий запис" else "Запис журналу", back) {
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Дії запису", tint = Mint) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -190,12 +242,12 @@ internal fun JournalEditorHost(
                                 menu = false
                                 undoType = null
                                 persist(draft.copy(entry = record.copy(markdown = before.entry.markdown),
-                                    explicitIds = before.explicitIds))
+                                    explicitIds = before.explicitIds, reply = before.reply))
                             })
                         }
                         DropdownMenuItem(
                             text = { Text("Зберегти для опрацювання") },
-                            enabled = record.markdown.isNotBlank(),
+                            enabled = canSave,
                             onClick = { menu = false; save(true) },
                         )
                         if (original.syntaxVersion == JournalSyntax.LEGACY) {
@@ -214,13 +266,14 @@ internal fun JournalEditorHost(
                         })
                     }
                 }
-                IconButton(enabled = changed && record.markdown.isNotBlank(), onClick = {
+                IconButton(enabled = changed && canSave, onClick = {
                     save(false)
                 }) {
-                    Icon(Icons.Default.Check, "Зберегти", tint = if (changed && record.markdown.isNotBlank()) Mint else Mint.copy(alpha = 0.45f))
+                    Icon(Icons.Default.Check, "Зберегти", tint = if (changed && canSave) Mint else Mint.copy(alpha = 0.45f))
                 }
             }
-            if (restored != null && !typing) {
+            if (draft.reply != null) ReplyBar(draft, actions, { persist(it) })
+            if (restored != null && !typing && draft.reply == null) {
                 Text("Чернетку відновлено", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium)
             }
             if (!typing || titleFocused) {

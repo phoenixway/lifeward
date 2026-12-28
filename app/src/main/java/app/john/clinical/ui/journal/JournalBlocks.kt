@@ -18,18 +18,45 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.john.clinical.model.*
+import app.john.clinical.ChangeWorkspace
 import app.john.clinical.ui.components.EditorTopBar
 import app.john.clinical.ui.components.formatDate
 import app.john.clinical.ui.markdown.accentColor
 
 internal class JournalActions(
+    val index: JournalIndex,
+    val caseId: String,
+    val change: ChangeWorkspace,
+    val jump: (BlockSnapshot) -> Unit,
+    val history: (BlockSnapshot) -> Unit,
+    val reply: (List<BlockSnapshot>, Continuation) -> Unit,
+    val resume: (() -> Unit)?,
+    val delete: (JournalEntry, Boolean) -> Unit,
+    val copyHistory: (JournalEntry) -> Unit,
     val edit: (String) -> Unit,
-    val blocks: (String, Int?) -> Unit,
+    private val browse: (String, Int?) -> Unit,
     val mark: (JournalEntry, Boolean, Set<Int>?) -> Unit,
-)
+) {
+    fun blocks(id: String, order: Int?) {
+        val entry = index.entries[id] ?: return
+        if (entry.caseId == caseId) address(entry) { browse(id, order) }
+    }
+
+    fun address(entry: JournalEntry, then: (JournalEntry) -> Unit) {
+        if (entry.blockIds != null) then(entry)
+        else {
+            val addressed = entry.addressed()
+            change({ current ->
+                require(entry.caseId == caseId && entry in current.journalEntries)
+                current.copy(journalEntries = current.journalEntries.map { if (it == entry) addressed else it })
+            }, { then(addressed) })
+        }
+    }
+}
 
 @Composable
 internal fun JournalBlocks(
+    actions: JournalActions,
     entry: JournalEntry,
     initial: Int?,
     modifier: Modifier,
@@ -45,6 +72,21 @@ internal fun JournalBlocks(
     val marks = entry.reviewBlocks.orEmpty().toSet()
     val marked = orders.count { entry.blockIds?.getOrNull(it) in marks }
     var menu by remember { mutableStateOf(false) }
+    var operation by remember { mutableStateOf<BlockOperation?>(null) }
+    val snapshots = remember(entry, orders) {
+        if (entry.blockIds == null) emptyList() else orders.sorted().map { i ->
+            entry.snapshot(requireNotNull(actions.index.block(entry.caseId, BlockRef(entry.id, entry.blockIds[i]))))
+        }
+    }
+    if (operation == BlockOperation.CONTINUE) {
+        ContinueMenu(snapshots, { operation = null }) {
+            operation = null
+            actions.reply(snapshots, it)
+        }
+    }
+    if (operation == BlockOperation.LINK) {
+        LinkEditor(actions, snapshots.single(), null, null) { operation = null }
+    }
     var types by remember { mutableStateOf(false) }
     val leave = { if (orders.isEmpty()) back() else selection = arrayListOf() }
     BackHandler(onBack = leave)
@@ -81,6 +123,12 @@ internal fun JournalBlocks(
                                 style = MaterialTheme.typography.labelMedium, color = colors.accentColor(block.type))
                         }
                         if (block.content.isNotEmpty()) Text(block.content, style = MaterialTheme.typography.bodyMedium)
+                        entry.blockIds?.getOrNull(index)?.let { id ->
+                            val links = actions.index.adjacent[BlockRef(entry.id, id)].orEmpty()
+                            if (links.isNotEmpty()) TextButton(onClick = { actions.history(links.first().here) }) {
+                                Text("Пов’язана історія · ${links.size}")
+                            }
+                        }
                     }
                 }
             }
@@ -96,10 +144,13 @@ internal fun JournalBlocks(
                         Button(onClick = { menu = true }) { Text("Дії · ${orders.size}") }
                         DropdownMenu(menu, { menu = false }) {
                             for (op in BlockOperation.entries) {
+                                if (op == BlockOperation.HISTORY && snapshots.singleOrNull()?.ref !in actions.index.adjacent.keys) continue
                                 if (!op.available(entry, selected, marked)) continue
                                 DropdownMenuItem(text = { Text(op.title) }, onClick = {
                                     menu = false
                                     when (op) {
+                                        BlockOperation.CONTINUE, BlockOperation.LINK -> operation = op
+                                        BlockOperation.HISTORY -> actions.history(snapshots.single())
                                         BlockOperation.COPY, BlockOperation.COPY_SOURCE ->
                                             copy(entry.copyBlocks(orders, op == BlockOperation.COPY_SOURCE))
                                         BlockOperation.EDIT -> edit(orders, null)

@@ -21,9 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.john.clinical.model.JournalEntry
-import app.john.clinical.model.allTags
-import app.john.clinical.ui.components.Confirm
+import app.john.clinical.model.*
 import app.john.clinical.ui.markdown.MarkdownPreview
 import java.time.Instant
 import java.time.LocalDate
@@ -38,7 +36,6 @@ internal fun LazyListScope.journalRows(
     challengeTitle: (JournalEntry) -> String?,
     open: JournalActions,
     copy: (JournalEntry) -> Unit,
-    delete: (String) -> Unit,
     stickyDates: Boolean = false,
     fragments: Map<String, List<Int>> = emptyMap(),
     selectedIds: Set<String> = emptySet(),
@@ -72,7 +69,7 @@ internal fun LazyListScope.journalRows(
             item("journal-entry-${entry.id}") {
                 JournalRow(
                     entry, icons, Instant.ofEpochMilli(entry.occurredAt).atZone(zone).format(journalTime),
-                    challengeTitle(entry), { open.edit(entry.id) }, { copy(entry) }, { delete(entry.id) },
+                    challengeTitle(entry), { open.edit(entry.id) }, { copy(entry) },
                     actions = open, fragments = fragments[entry.id].orEmpty(),
                     isSelected = entry.id in selectedIds, selecting = selectedIds.isNotEmpty(),
                     toggleSelection = toggleSelection?.let { toggle -> { toggle(entry.id) } },
@@ -91,7 +88,6 @@ private fun JournalRow(
     challengeTitle: String?,
     open: () -> Unit,
     copy: () -> Unit,
-    delete: () -> Unit,
     actions: JournalActions,
     fragments: List<Int>,
     isSelected: Boolean,
@@ -103,9 +99,9 @@ private fun JournalRow(
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     if (confirmingDelete) {
-        Confirm("Видалити запис?", "Запис буде видалено з журналу.", "Видалити", { confirmingDelete = false }) {
+        DeleteJournalDialog({ confirmingDelete = false }) { keep ->
             confirmingDelete = false
-            delete()
+            actions.delete(entry, keep)
         }
     }
     val rowGesture = if (toggleSelection == null) Modifier else Modifier
@@ -192,6 +188,7 @@ private fun JournalRow(
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
             )
         }
+        if (!selecting) EntryLinks(entry, actions, if (expanded) emptyList() else fragments)
         MarkdownPreview(
             entry.markdown, Modifier.fillMaxWidth(), highlightTags = true,
             interactive = !selecting, journalSyntax = entry.syntaxVersion,
@@ -211,3 +208,57 @@ private val dayHeadingWithYear = DateTimeFormatter.ofPattern("EEEE, d MMMM uuuu"
 private val journalDate = DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("uk-UA"))
 private val journalDateWithYear = DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.forLanguageTag("uk-UA"))
 private val journalTime = DateTimeFormatter.ofPattern("HH:mm")
+
+@Composable
+internal fun DeleteJournalDialog(dismiss: () -> Unit, delete: (Boolean) -> Unit) {
+    var keep by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = dismiss, title = { Text("Видалити запис?") },
+        text = {
+            Column {
+                Text("Запис і його чернетку буде видалено. За замовчуванням також видаляються його зв’язки й цитати у відповідях.")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(keep, { keep = it })
+                    Text("Зберегти історичні цитати в інших записах і чернетці відповіді")
+                }
+            }
+        }, confirmButton = {
+            TextButton(onClick = { delete(keep) }) { Text("Видалити", color = MaterialTheme.colorScheme.error) }
+        }, dismissButton = { TextButton(onClick = dismiss) { Text("Скасувати") } })
+}
+
+@Composable
+private fun EntryLinks(entry: JournalEntry, actions: JournalActions, fragments: List<Int>) {
+    val index = actions.index
+    val refs = index.byEntry[entry.id] ?: return
+    val visible = remember(entry, refs, fragments) {
+        val filter = fragments.toSet()
+        refs.filter { filter.isEmpty() || index.block(entry.caseId, it)?.order in filter }
+            .sortedBy { index.block(entry.caseId, it)?.order ?: Int.MAX_VALUE }
+    }
+    var more by rememberSaveable { mutableStateOf(false) }
+    for (ref in visible.take(if (more) visible.size else 1)) {
+        val links = index.adjacent[ref].orEmpty()
+        val local = links.first().here
+        val quote = links.firstOrNull { it.outgoing } ?: links.first()
+        val remote = quote.other
+        val state = index.state(entry.caseId, remote)
+        val localBlock = index.block(entry.caseId, ref)
+        val label = localBlock?.let { it.block.type.label + " · " + (it.order + 1) } ?: "Історична цитата"
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).clickable { actions.jump(remote) }.padding(8.dp)) {
+                    Text("$label · ${quote.label} · ${remote.caption}", style = MaterialTheme.typography.labelSmall)
+                    Text(remote.content, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall)
+                    if (state != QuoteState.CURRENT) Text(state.label, style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary)
+                }
+                TextButton(onClick = { actions.history(local) }) { Text("Історія · ${links.size}") }
+            }
+        }
+    }
+    if (visible.size > 1) TextButton(onClick = { more = !more }) {
+        Text(if (more) "Згорнути" else "Ще блоків зі зв’язками · ${visible.size - 1}")
+    }
+}

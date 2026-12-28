@@ -61,6 +61,9 @@ internal fun JournalScreen(
                     CopyJournalButton("Копіювати журнал у Markdown") { copyMarkdown(data.exportJournal(entries)) }
                 }
             }
+            openEntry.resume?.let { resume ->
+                TextButton(onClick = resume, modifier = Modifier.fillMaxWidth()) { Text("Чернетка відповіді") }
+            }
             if (!selecting && entries.isNotEmpty()) JournalFilters(entries, filter) {
                 types = ArrayList(it.types)
                 review = it.review
@@ -79,7 +82,6 @@ internal fun JournalScreen(
                     visible, data.journalTagIcons, data::journalChallengeTitle, openEntry,
                     fragments = matches,
                     copy = { copyMarkdown(data.exportJournalEntry(it)) },
-                    delete = { id -> change({ it.deleteJournalEntry(case.id, id) }, {}) },
                     stickyDates = true,
                     selectedIds = activeIds,
                     toggleSelection = { id ->

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.encodeToStream
 @OptIn(ExperimentalSerializationApi::class)
 internal object WorkspaceBackup {
     private const val FORMAT = "app.john.clinical"
-    private const val VERSION = 3
+    private const val VERSION = 4
     private val json = Json { encodeDefaults = true }
 
     @Serializable
@@ -28,6 +28,7 @@ internal object WorkspaceBackup {
         require(backup.format == FORMAT && backup.version in 1..VERSION)
         if (backup.version == 1) require(backup.workspace.journalEntries.all { it.syntaxVersion == JournalSyntax.LEGACY })
         if (backup.version < 3) require(backup.workspace.journalEntries.none { it.needsReview })
+        if (backup.version < 4) require(backup.workspace.journalNetwork == JournalNetwork())
         backup.workspace.validate()
         return backup.workspace
     }
@@ -39,6 +40,7 @@ internal object WorkspaceBackup {
     }
 
     private fun Workspace.validate() {
+        JournalIndex(this).validate()
         val casesById = cases.indexById(ClinicalCase::id)
         val challengesById = challenges.indexById(ClinicalChallenge::id)
         val actionsById = actions.indexById(ClinicalAction::id)

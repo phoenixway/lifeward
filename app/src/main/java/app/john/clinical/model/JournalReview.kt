@@ -63,6 +63,9 @@ internal data class JournalFilter(
 }
 
 internal enum class BlockOperation(val title: String, val multiple: Boolean = true) {
+    CONTINUE("Продовжити"),
+    LINK("Пов’язати", false),
+    HISTORY("Пов’язана історія", false),
     COPY("Копіювати зміст"),
     COPY_SOURCE("Копіювати з розміткою"),
     EDIT("Редагувати", false),
@@ -74,6 +77,8 @@ internal enum class BlockOperation(val title: String, val multiple: Boolean = tr
     fun available(entry: JournalEntry, selected: List<JournalBlock>, markedCount: Int): Boolean {
         if (selected.isEmpty() || (!multiple && selected.size > 1)) return false
         return when (this) {
+            CONTINUE, LINK -> selected.all { it.content.isNotBlank() }
+            HISTORY -> entry.blockIds != null
             MARK -> markedCount < selected.size
             UNMARK -> markedCount > 0
             CHANGE -> entry.syntaxVersion == JournalSyntax.CURRENT && selected.none { it.fenced }

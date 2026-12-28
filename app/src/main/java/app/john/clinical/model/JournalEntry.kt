@@ -43,7 +43,7 @@ fun Workspace.saveJournalEntry(
     }
     val current = journalEntries[index]
     if (current.caseId != entry.caseId) return this
-    return copy(journalEntries = journalEntries.toMutableList().apply {
+    val updated = journalEntries.toMutableList().apply {
         val edited = current.copy(
             tags = saved.tags, title = saved.title, markdown = saved.markdown, occurredAt = saved.occurredAt,
             syntaxVersion = saved.syntaxVersion,
@@ -51,11 +51,24 @@ fun Workspace.saveJournalEntry(
         val identified = if (explicitIds == null) edited.withBlockIds(current)
         else edited.copy(blockIds = explicitIds).also { it.savedBlocks() }
         this[index] = identified.keepReview(markForReview)
-    })
+    }
+    return copy(journalEntries = updated, journalNetwork = journalNetwork.edited(current, updated[index]))
 }
 
-fun Workspace.deleteJournalEntry(caseId: String, id: String): Workspace =
-    copy(journalEntries = journalEntries.filterNot { it.caseId == caseId && it.id == id })
+fun Workspace.deleteJournalEntry(caseId: String, id: String, keepQuotes: Boolean = false): Workspace {
+    if (journalEntries.none { it.caseId == caseId && it.id == id }) return this
+    val removed = journalNetwork.quotes.filterValues { it.ref.entryId == id && it.caseId == caseId }.keys
+    val network = if (keepQuotes) journalNetwork.copy(quotes = journalNetwork.quotes.mapValues { (key, quote) ->
+        if (key in removed) quote.copy(lost = LostBlock.ENTRY_DELETED) else quote
+    }) else journalNetwork
+    val remaining = network.links.filterNot { link ->
+        val from = network.quotes.getValue(link.source)
+        val to = network.quotes.getValue(link.target)
+        (!keepQuotes && (link.source in removed || link.target in removed)) ||
+            (from.lost == LostBlock.ENTRY_DELETED && to.lost == LostBlock.ENTRY_DELETED)
+    }
+    return copy(journalEntries = journalEntries.filterNot { it.id == id }, journalNetwork = network.retain(remaining))
+}
 
 internal val journalTag = Regex("""(?<![\p{L}\p{M}\p{N}_#])#([\p{L}\p{M}\p{N}_-]+)""")
 
