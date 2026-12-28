@@ -5,6 +5,9 @@ import android.graphics.Typeface
 import android.text.InputType
 import android.view.Gravity
 import android.widget.EditText
+import android.widget.Toast
+import android.view.inputmethod.InputMethodManager
+import app.john.clinical.model.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -32,24 +35,38 @@ internal fun MarkdownInput(
     showToolbar: Boolean = true,
     journalPreview: Boolean? = null,
     journalSyntax: Int? = null,
+    initialPosition: Int? = null,
+    positioned: () -> Unit = {},
+    semanticChange: ((JournalEdit) -> Unit)? = null,
     togglePreview: (() -> Unit)? = null,
 ) {
-    val currentValue by rememberUpdatedState(value)
+    val currentSemanticChange by rememberUpdatedState(semanticChange)
     val currentOnChange by rememberUpdatedState(onChange)
     val context = LocalContext.current
     val editor = remember(context) { MarkwonEditor.create(Markwon.create(context)) }
     val colors = MaterialTheme.colorScheme
     val textSize = MaterialTheme.typography.bodyLarge.fontSize.value
-    var field by remember { mutableStateOf<EditText?>(null) }
+    var field by remember { mutableStateOf<MarkdownEditText?>(null) }
 
     Column(modifier) {
         if (showToolbar && journalPreview == null) MarkdownToolbar(enabled = field != null) { format ->
             field?.let { format.applyTo(it) }
         }
-        var selectionStart by rememberSaveable { mutableIntStateOf(-1) }
-        var selectionEnd by rememberSaveable { mutableIntStateOf(-1) }
+        var savedStart by rememberSaveable { mutableIntStateOf(-1) }
+        var savedEnd by rememberSaveable { mutableIntStateOf(-1) }
         var scroll by rememberSaveable { mutableIntStateOf(0) }
         var cursor by remember { mutableIntStateOf(-1) }
+        LaunchedEffect(field, initialPosition) {
+            val view = field ?: return@LaunchedEffect
+            val position = initialPosition ?: return@LaunchedEffect
+            view.requestFocus()
+            view.setSelection(position.coerceIn(0, view.length()))
+            view.post {
+                view.bringPointIntoView(view.selectionStart.coerceAtLeast(0))
+                context.getSystemService(InputMethodManager::class.java)?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+            }
+            positioned()
+        }
         val token = if (suggestions != null && cursor in 1..value.length) {
             app.john.clinical.model.journalTag.findAll(value.substring(0, cursor) + "x")
                 .lastOrNull()?.takeIf { it.range.last == cursor }
@@ -68,7 +85,13 @@ internal fun MarkdownInput(
         } else AndroidView(
             factory = { viewContext ->
                 MarkdownEditText(viewContext, editor).apply {
-                    selectionChanged = { cursor = it }
+                    selectionChanged = { start, end ->
+                        cursor = if (start == end) start else -1
+                        if (!binding && journalPreview != null && start >= 0 && end >= 0) {
+                            savedStart = start
+                            savedEnd = end
+                        }
+                    }
                     background = null
                     gravity = Gravity.TOP or Gravity.START
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
@@ -84,7 +107,11 @@ internal fun MarkdownInput(
                     }
                     doAfterTextChanged { editable ->
                         val next = editable?.toString().orEmpty()
-                        if (next != currentValue) currentOnChange(next)
+                        if (!binding) {
+                            val edit = semanticEdit
+                            if (edit != null && next == edit.text) currentSemanticChange?.invoke(edit)
+                            else currentOnChange(next)
+                        }
                     }
                     field = this
                 }
@@ -97,14 +124,14 @@ internal fun MarkdownInput(
                 it.setHintTextColor(colors.onSurfaceVariant.toArgb())
                 it.textSize = textSize
                 if (it.text.toString() != value) {
-                    val start = if (selectionStart >= 0) selectionStart else it.selectionStart
-                    val end = if (selectionEnd >= 0) selectionEnd else it.selectionEnd
+                    val start = if (savedStart >= 0) savedStart else it.selectionStart
+                    val end = if (savedEnd >= 0) savedEnd else it.selectionEnd
+                    it.binding = true
                     it.setText(value)
                     if (start < 0 || end < 0) it.setSelection(value.length)
                     else it.setSelection(start.coerceAtMost(value.length), end.coerceAtMost(value.length))
-                    if (journalPreview != null && selectionStart >= 0) {
-                        selectionStart = -1
-                        selectionEnd = -1
+                    it.binding = false
+                    if (journalPreview != null && savedStart >= 0 && initialPosition == null) {
                         val y = scroll
                         it.post { it.scrollTo(0, y) }
                     }
@@ -112,10 +139,14 @@ internal fun MarkdownInput(
             },
         )
         LaunchedEffect(journalPreview) { if (journalPreview == true) cursor = -1 }
-        if (journalPreview != null) MarkdownToolbar(field != null, journalPreview, toggle = {
+        val tools: (@Composable RowScope.() -> Unit)? =
+            if (journalSyntax != JournalSyntax.CURRENT || semanticChange == null) null else ({
+                SemanticTools(value, cursor) { type, mode -> field?.applyBlock(type, mode) }
+            })
+        if (journalPreview != null) MarkdownToolbar(field != null, journalPreview, semanticTools = tools, toggle = {
             if (!journalPreview) field?.let {
-                selectionStart = it.selectionStart
-                selectionEnd = it.selectionEnd
+                savedStart = it.selectionStart
+                savedEnd = it.selectionEnd
                 scroll = it.scrollY
             }
             togglePreview?.invoke()
@@ -126,11 +157,40 @@ internal fun MarkdownInput(
 }
 
 private class MarkdownEditText(context: Context, editor: MarkwonEditor) : EditText(context) {
-    var selectionChanged: ((Int) -> Unit)? = null
+    var binding = false
+    var semanticEdit: JournalEdit? = null
+    var selectionChanged: ((Int, Int) -> Unit)? = null
+
+    fun applyBlock(type: JournalType, mode: BlockInput) {
+        requestFocus()
+        val before = text.toString()
+        val edit = JournalEditing(before).apply(type, selectionStart, selectionEnd, mode)
+        if (edit == null) {
+            Toast.makeText(context, "Перевірте межі виділення та розмітку коду.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (edit.text == before) return
+        val prefix = before.commonPrefixWith(edit.text).length
+        val suffix = before.drop(prefix).commonSuffixWith(edit.text.drop(prefix)).length
+        beginBatchEdit()
+        try {
+            semanticEdit = edit
+            text.replace(prefix, before.length - suffix, edit.text, prefix, edit.text.length - suffix)
+            setSelection(edit.start, edit.end)
+        } finally {
+            semanticEdit = null
+            endBatchEdit()
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (isFocused && h < oldh) post { if (selectionEnd >= 0) bringPointIntoView(selectionEnd) }
+    }
 
     override fun onSelectionChanged(start: Int, end: Int) {
         super.onSelectionChanged(start, end)
-        selectionChanged?.invoke(if (start == end) start else -1)
+        selectionChanged?.invoke(start, end)
     }
 
     private val executor = Executors.newSingleThreadExecutor()

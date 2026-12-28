@@ -1,0 +1,127 @@
+package app.john.clinical.ui.journal
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import app.john.clinical.model.*
+import app.john.clinical.ui.components.EditorTopBar
+import app.john.clinical.ui.components.formatDate
+import app.john.clinical.ui.markdown.accentColor
+
+internal class JournalActions(
+    val edit: (String) -> Unit,
+    val blocks: (String, Int?) -> Unit,
+    val mark: (JournalEntry, Boolean, Set<Int>?) -> Unit,
+)
+
+@Composable
+internal fun JournalBlocks(
+    entry: JournalEntry,
+    initial: Int?,
+    modifier: Modifier,
+    back: () -> Unit,
+    copy: (String) -> Unit,
+    mark: (Boolean, Set<Int>) -> Unit,
+    edit: (Set<Int>, JournalType?) -> Unit,
+) {
+    val blocks = remember(entry.markdown, entry.syntaxVersion) { parseJournal(entry.markdown, entry.syntaxVersion) }
+    var selection by rememberSaveable(entry.id) { mutableStateOf(ArrayList(listOfNotNull(initial))) }
+    val orders = selection.filterTo(mutableSetOf()) { it in blocks.indices }
+    val selected = orders.map { blocks[it] }
+    val marks = entry.reviewBlocks.orEmpty().toSet()
+    val marked = orders.count { entry.blockIds?.getOrNull(it) in marks }
+    var menu by remember { mutableStateOf(false) }
+    var types by remember { mutableStateOf(false) }
+    val leave = { if (orders.isEmpty()) back() else selection = arrayListOf() }
+    BackHandler(onBack = leave)
+    Column(modifier) {
+        EditorTopBar(if (orders.isEmpty()) "Блоки" else "Вибрано · ${orders.size}", leave) {
+            if (orders.isNotEmpty()) TextButton(onClick = { selection = arrayListOf() }) {
+                Text("Скинути", color = app.john.clinical.ui.Mint)
+            }
+        }
+        Text(listOf(formatDate(entry.occurredAt), entry.title).filter { it.isNotBlank() }.joinToString(" · "),
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+        if (entry.syntaxVersion == JournalSyntax.LEGACY) {
+            Text("Щоб змінювати типи, увімкніть семантичні блоки в меню редактора.",
+                Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        val colors = MaterialTheme.colorScheme
+        LazyColumn(Modifier.weight(1f), state = rememberLazyListState(initial ?: 0)) {
+            itemsIndexed(blocks) { index, block ->
+                val checked = index in orders
+                Row(Modifier.fillMaxWidth()
+                    .background(if (checked) colors.primaryContainer else Color.Transparent)
+                    .toggleable(checked, role = Role.Checkbox) {
+                        selection = ArrayList(if (it) orders + index else orders - index)
+                    }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(28.dp)) {
+                        if (checked) Icon(Icons.Default.Check, "Вибрано", tint = colors.primary)
+                        else Text((index + 1).toString(), style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        val flag = entry.blockIds?.getOrNull(index) in marks
+                        if (block.type != JournalSyntax.plain || flag) {
+                            Text(block.type.label + if (flag) " · До опрацювання" else "",
+                                style = MaterialTheme.typography.labelMedium, color = colors.accentColor(block.type))
+                        }
+                        if (block.content.isNotEmpty()) Text(block.content, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        Surface(tonalElevation = 3.dp) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (orders.isEmpty()) {
+                    Text("Виберіть один або кілька блоків", Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    if (orders.size == 1) TextButton(onClick = { edit(orders, null) }) { Text("Редагувати") }
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        FilledButton(onClick = { menu = true }) { Text("Дії · ${orders.size}") }
+                        DropdownMenu(menu, { menu = false }) {
+                            for (op in BlockOperation.entries) {
+                                if (!op.available(entry, selected, marked)) continue
+                                DropdownMenuItem(text = { Text(op.title) }, onClick = {
+                                    menu = false
+                                    when (op) {
+                                        BlockOperation.COPY, BlockOperation.COPY_SOURCE ->
+                                            copy(entry.copyBlocks(orders, op == BlockOperation.COPY_SOURCE))
+                                        BlockOperation.EDIT -> edit(orders, null)
+                                        BlockOperation.CHANGE -> types = true
+                                        BlockOperation.PLAIN -> edit(orders, JournalSyntax.plain)
+                                        BlockOperation.MARK, BlockOperation.UNMARK -> mark(op == BlockOperation.MARK, orders)
+                                    }
+                                })
+                            }
+                        }
+                        DropdownMenu(types, { types = false }) {
+                            for (type in JournalSyntax.tools) {
+                                if (type == JournalSyntax.plain || selected.all { it.type == type }) continue
+                                DropdownMenuItem(text = { Text(type.label, color = colors.accentColor(type)) }, onClick = {
+                                    types = false
+                                    edit(orders, type)
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

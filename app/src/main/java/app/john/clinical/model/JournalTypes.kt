@@ -7,7 +7,10 @@ internal data class JournalType(
     val label: String,
     val accent: JournalAccent,
     val aliases: List<String> = emptyList(),
-)
+    val quick: Boolean = false,
+) {
+    val marker get() = aliases.first() + ":"
+}
 
 internal class JournalRegistry(types: List<JournalType>) {
     private val aliases = buildMap<String, JournalType> {
@@ -37,20 +40,21 @@ internal object JournalSyntax {
     val typesV1 = listOf(
         plain,
         JournalType("observation", "Факт", JournalAccent.PRIMARY,
-            listOf("Факт", "Факти", "Спостереження", "Дано", "f", "ф")),
-        JournalType("interpretation", "Інтерпретація", JournalAccent.SECONDARY, listOf("Інтерпретація", "i", "і")),
+            listOf("Факт", "Факти", "Спостереження", "Дано", "f", "ф"), quick = true),
+        JournalType("interpretation", "Інтерпретація", JournalAccent.SECONDARY, listOf("Інтерпретація", "i", "і"), quick = true),
         JournalType("hypothesis", "Гіпотеза", JournalAccent.SECONDARY, listOf("Гіпотеза", "h", "г")),
-        JournalType("question", "Питання", JournalAccent.TERTIARY, listOf("Питання", "q", "п")),
-        JournalType("decision", "Рішення", JournalAccent.PRIMARY, listOf("Рішення", "d", "р")),
-        JournalType("intention", "Захід", JournalAccent.TERTIARY, listOf("Захід", "Дія", "todo", "a", "з")),
-        JournalType("execution", "Виконання", JournalAccent.PRIMARY, listOf("Виконання", "Виконано", "Зроблено", "x", "в")),
-        JournalType("outcome", "Результат", JournalAccent.PRIMARY, listOf("Результат", "Ефект", "o", "рез")),
+        JournalType("question", "Питання", JournalAccent.TERTIARY, listOf("Питання", "q", "п"), quick = true),
+        JournalType("decision", "Рішення", JournalAccent.PRIMARY, listOf("Рішення", "d", "р"), quick = true),
+        JournalType("intention", "Захід", JournalAccent.TERTIARY, listOf("Захід", "Дія", "todo", "a", "з"), quick = true),
+        JournalType("execution", "Виконання", JournalAccent.PRIMARY, listOf("Виконання", "Виконано", "Зроблено", "x", "в"), quick = true),
+        JournalType("outcome", "Результат", JournalAccent.PRIMARY, listOf("Результат", "Ефект", "o", "рез"), quick = true),
         JournalType("reflection", "Роздуми", JournalAccent.NEUTRAL, listOf("Роздуми", "Думка", "th", "дум")),
         JournalType("conclusion", "Висновок", JournalAccent.SECONDARY, listOf("Висновок", "c", "вис")),
         JournalType("expectation", "Очікування", JournalAccent.SECONDARY, listOf("Очікування", "e", "оч")),
         JournalType("reminder", "Пам’ятка", JournalAccent.TERTIARY, listOf("Пам'ятка", "m", "м")),
         JournalType("risk", "Ризик", JournalAccent.ALERT, listOf("Ризик", "risk")),
     )
+    val tools = typesV1.sortedByDescending { it.quick }
     private val v1 = JournalRegistry(typesV1)
 
     fun registry(version: Int): JournalRegistry? = when (version) {

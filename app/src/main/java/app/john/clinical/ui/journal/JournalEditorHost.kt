@@ -16,6 +16,8 @@ import app.john.clinical.ui.Mint
 import app.john.clinical.ui.components.Confirm
 import app.john.clinical.ui.components.EditorTopBar
 import app.john.clinical.data.JournalDraft
+import app.john.clinical.data.forEditing
+import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -34,18 +36,55 @@ internal fun JournalEditorHost(
     caseId: String,
     change: ChangeWorkspace,
     modifier: Modifier,
+    copyText: (String) -> Unit,
     challenge: ClinicalChallenge? = null,
-    content: @Composable (openEntry: (String) -> Unit, addEntry: () -> Unit) -> Unit,
+    content: @Composable (openEntry: JournalActions, addEntry: () -> Unit) -> Unit,
 ) {
     var openedId by rememberSaveable(caseId, challenge?.id) { mutableStateOf<String?>(null) }
     val contentState = rememberSaveableStateHolder()
     val context = LocalContext.current
     val drafts = remember { context.getSharedPreferences("journal-drafts", android.content.Context.MODE_PRIVATE) }
     val newKey = "new/$caseId/${challenge?.id.orEmpty()}"
+    var browse by rememberSaveable { mutableStateOf<String?>(null) }
+    var initialBlock by rememberSaveable { mutableStateOf<Int?>(null) }
+    var target by rememberSaveable { mutableStateOf<Int?>(null) }
+    val actions = JournalActions(
+        edit = { target = null; openedId = it },
+        blocks = { entryId, index -> initialBlock = index; browse = entryId },
+        mark = { entry, mark, orders -> change({ it.reviewJournalEntry(entry, mark, orders) }, {}) },
+    )
     val id = openedId
     if (id == null) {
-        contentState.SaveableStateProvider("journal-parent") {
-            content({ openedId = it }, {
+        val source = data.journalEntries.find { it.caseId == caseId && it.id == browse }
+        if (source != null) {
+            JournalBlocks(source, initialBlock, modifier, { browse = null }, copyText,
+                mark = { mark, orders -> actions.mark(source, mark, orders) },
+                edit = { orders, type ->
+                    val key = "entry/$caseId/${source.id}"
+                    val draft = drafts.getString(key, null)?.let(JournalDraft.Companion::decode)
+                        ?: JournalDraft(source.forEditing(), emptyMap())
+                    val located = draft.locate(source, orders)
+                    val editing = JournalEditing(draft.entry.markdown)
+                    val first = located?.minOrNull()
+                    val offset = first?.let {
+                        parseJournal(draft.entry.markdown, draft.entry.syntaxVersion)[it].sourceRange.first
+                    }
+                    val edit = if (type != null && offset != null && located != null)
+                        editing.retype(located, type, offset) else null
+                    when {
+                        offset == null -> Toast.makeText(context,
+                            "У чернетці блок змінився. Перевірте текст у редакторі.", Toast.LENGTH_LONG).show()
+                        type != null && edit == null -> Toast.makeText(context,
+                            "Перевірте межі блока та розмітку коду в редакторі.", Toast.LENGTH_LONG).show()
+                        edit != null -> drafts.edit().putString(key, draft.apply(edit, source).encode()).apply()
+                    }
+                    target = edit?.start ?: offset
+                    browse = null
+                    openedId = source.id
+                })
+        } else contentState.SaveableStateProvider("journal-parent") {
+            content(actions, {
+                target = null
                 openedId = drafts.getString(newKey, null) ?: UUID.randomUUID().toString()
             })
         }
@@ -58,13 +97,14 @@ internal fun JournalEditorHost(
             drafts.getString(draftKey, null)?.let { JournalDraft.decode(it) }
         }
         val original = remember {
-            entry?.copy(blockIds = null) ?: JournalEntry(
+            entry?.forEditing() ?: JournalEntry(
                 id, caseId, restored?.entry?.occurredAt ?: System.currentTimeMillis(), "", "", challenge?.id,
                 syntaxVersion = restored?.entry?.syntaxVersion ?: JournalSyntax.CURRENT,
             )
         }
-        var record by remember { mutableStateOf(restored?.entry ?: original) }
-        var iconChanges by remember { mutableStateOf(restored?.iconChanges.orEmpty()) }
+        var draft by remember { mutableStateOf(restored ?: JournalDraft(original, emptyMap())) }
+        val record = draft.entry
+        val iconChanges = draft.iconChanges
         val icons = remember(data.journalTagIcons, iconChanges) {
             data.journalTagIcons.toMutableMap().apply {
                 iconChanges.forEach { (tag, icon) -> if (icon == null) remove(tag) else put(tag, icon) }
@@ -76,21 +116,30 @@ internal fun JournalEditorHost(
             if (drafts.getString(newKey, null) == id) edit.remove(newKey)
             edit.apply()
         }
-        fun update(next: JournalEntry, changes: Map<String, String?> = iconChanges) {
-            record = next
-            iconChanges = changes
-            if (next == original && changes.isEmpty()) {
+        fun persist(next: JournalDraft) {
+            draft = next
+            if (next.entry == original && next.iconChanges.isEmpty()) {
                 clearDraft()
                 return
             }
-            val edit = drafts.edit().putString(draftKey, JournalDraft(next, changes).encode())
+            val edit = drafts.edit().putString(draftKey, next.encode())
             if (entry == null) edit.putString(newKey, id)
             edit.apply()
+        }
+        fun update(next: JournalEntry, changes: Map<String, String?> = draft.iconChanges) {
+            persist(draft.copy(entry = next, iconChanges = changes,
+                explicitIds = draft.explicitIds.takeIf { next.syntaxVersion == draft.entry.syntaxVersion }))
         }
         val close = { if (openedId == id) openedId = null }
         val finish: () -> Unit = {
             clearDraft()
             close()
+        }
+        fun save(mark: Boolean) {
+            val saving = draft
+            change({ it.saveJournalEntry(saving.entry, saving.explicitIds, mark).copy(journalTagIcons = icons) }, {
+                if (draft == saving) finish()
+            })
         }
         val challengeTitle = if (entry == null) challenge?.title else data.journalChallengeTitle(entry)
         val popular = remember(data.journalEntries) {
@@ -127,11 +176,16 @@ internal fun JournalEditorHost(
                 change({ it.deleteJournalEntry(caseId, id) }, finish)
             }
         }
-        Column(modifier.imePadding()) {
+        Column(modifier) {
             EditorTopBar(if (entry == null) "Новий запис" else "Запис журналу", back) {
-                if (entry != null || original.syntaxVersion == JournalSyntax.LEGACY) Box {
+                Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Дії запису", tint = Mint) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Зберегти для опрацювання") },
+                            enabled = record.markdown.isNotBlank(),
+                            onClick = { menu = false; save(true) },
+                        )
                         if (original.syntaxVersion == JournalSyntax.LEGACY) {
                             val enabled = record.syntaxVersion != JournalSyntax.LEGACY
                             DropdownMenuItem(
@@ -149,8 +203,7 @@ internal fun JournalEditorHost(
                     }
                 }
                 IconButton(enabled = changed && record.markdown.isNotBlank(), onClick = {
-                    val saved = record
-                    change({ it.saveJournalEntry(saved).copy(journalTagIcons = icons) }, finish)
+                    save(false)
                 }) {
                     Icon(Icons.Default.Check, "Зберегти", tint = if (changed && record.markdown.isNotBlank()) Mint else Mint.copy(alpha = 0.45f))
                 }
@@ -185,8 +238,10 @@ internal fun JournalEditorHost(
                 )
             }
             MarkdownInput(
-                record.markdown, { update(record.copy(markdown = it)) },
+                record.markdown, { persist(draft.type(it)) },
                 Modifier.fillMaxWidth().weight(1f), suggestions = popular, fillHeight = true,
+                initialPosition = target, positioned = { target = null },
+                semanticChange = { persist(draft.apply(it, entry)) },
                 journalPreview = preview, journalSyntax = record.syntaxVersion, togglePreview = {
                     focus.clearFocus()
                     preview = !preview

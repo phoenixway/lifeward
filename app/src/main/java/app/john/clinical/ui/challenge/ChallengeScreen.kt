@@ -36,6 +36,7 @@ import app.john.clinical.ui.actions.ActionsTab
 import app.john.clinical.ui.components.Confirm
 import app.john.clinical.ui.components.EditorTopBar
 import app.john.clinical.ui.journal.JournalEditorHost
+import app.john.clinical.ui.journal.JournalActions
 import app.john.clinical.ui.notes.NoteEditorHost
 import app.john.clinical.ui.notes.noteRows
 
@@ -125,7 +126,7 @@ internal fun ChallengeScreen(
     copyMarkdown: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    JournalEditorHost(data, item.caseId, change, modifier, challenge = item) { openEntry, addEntry ->
+    JournalEditorHost(data, item.caseId, change, modifier, copyMarkdown, challenge = item) { openEntry, addEntry ->
         ChallengeContent(data, item, change, back, copyMarkdown, modifier, openEntry, addEntry)
     }
 }
@@ -139,7 +140,7 @@ private fun ChallengeContent(
     back: () -> Unit,
     copyMarkdown: (String) -> Unit,
     modifier: Modifier,
-    openEntry: (String) -> Unit,
+    openEntry: JournalActions,
     addEntry: () -> Unit,
 ) {
     var actionId by rememberSaveable(item.id) { mutableStateOf<String?>(null) }

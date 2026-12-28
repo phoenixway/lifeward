@@ -11,10 +11,10 @@ import org.commonmark.node.Node
 internal data class JournalSection(val type: JournalType?, val markdown: String, val multiline: Boolean = false)
 
 // A list, quote, table or fence may span many separately addressable plain lines.
-internal fun journalSections(source: String, version: Int): List<JournalSection> {
-    if (version == JournalSyntax.LEGACY) return listOf(JournalSection(null, source))
+internal fun journalSections(source: String, version: Int, visible: List<Int> = emptyList()): List<JournalSection> {
+    if (visible.isEmpty() && version == JournalSyntax.LEGACY) return listOf(JournalSection(null, source))
     val blocks = parseJournal(source, version)
-    if (blocks.all { it.kind == JournalSyntaxKind.PLAIN && it.rawText == it.content }) {
+    if (visible.isEmpty() && blocks.all { it.kind == JournalSyntaxKind.PLAIN && it.rawText == it.content }) {
         return listOf(JournalSection(null, source))
     }
     val sections = mutableListOf<JournalSection>()
@@ -25,7 +25,12 @@ internal fun journalSections(source: String, version: Int): List<JournalSection>
         sections += JournalSection(null, plain.toString())
         plain.clear()
     }
-    for (block in blocks) {
+    val filter = visible.toSet()
+    for ((order, block) in blocks.withIndex()) {
+        if (filter.isNotEmpty() && order !in filter) {
+            flush()
+            continue
+        }
         if (block.kind == JournalSyntaxKind.PLAIN) {
             if (plain.isNotEmpty()) plain.append(source, end, block.sourceRange.first)
             plain.append(block.content)

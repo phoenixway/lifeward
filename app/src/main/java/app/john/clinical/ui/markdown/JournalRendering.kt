@@ -13,12 +13,13 @@ import androidx.compose.ui.graphics.toArgb
 import app.john.clinical.markdown.journalSections
 import app.john.clinical.markdown.parseLinkedSections
 import app.john.clinical.model.JournalAccent
+import app.john.clinical.model.JournalType
 import io.noties.markwon.Markwon
 
-internal fun Markwon.renderJournal(source: String, version: Int, colors: ColorScheme): Spanned {
+internal fun Markwon.renderJournal(source: String, version: Int, colors: ColorScheme, visible: List<Int>): Spanned {
     val result = SpannableStringBuilder()
     val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-    val sections = journalSections(source, version)
+    val sections = journalSections(source, version, visible)
     val linked = parseLinkedSections(sections, this::parse)
     for ((index, section) in sections.withIndex()) {
         val body = if (linked == null) toMarkdown(section.markdown) else render(linked[index])
@@ -29,13 +30,7 @@ internal fun Markwon.renderJournal(source: String, version: Int, colors: ColorSc
             result.append(body)
             continue
         }
-        val color = when (type.accent) {
-            JournalAccent.NEUTRAL -> colors.onSurfaceVariant
-            JournalAccent.PRIMARY -> colors.primary
-            JournalAccent.SECONDARY -> colors.secondary
-            JournalAccent.TERTIARY -> colors.tertiary
-            JournalAccent.ALERT -> colors.error
-        }.toArgb()
+        val color = colors.accentColor(type).toArgb()
         val start = result.length
         result.append(type.label)
         if (!section.multiline && body.isNotEmpty()) result.append(" ·")
@@ -49,4 +44,12 @@ internal fun Markwon.renderJournal(source: String, version: Int, colors: ColorSc
         if (section.multiline) result.setSpan(QuoteSpan(color), start, result.length, flags)
     }
     return result
+}
+
+internal fun ColorScheme.accentColor(type: JournalType) = when (type.accent) {
+    JournalAccent.NEUTRAL -> onSurfaceVariant
+    JournalAccent.PRIMARY -> primary
+    JournalAccent.SECONDARY -> secondary
+    JournalAccent.TERTIARY -> tertiary
+    JournalAccent.ALERT -> error
 }

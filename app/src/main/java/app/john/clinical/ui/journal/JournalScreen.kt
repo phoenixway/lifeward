@@ -33,11 +33,19 @@ internal fun JournalScreen(
     copyMarkdown: (String) -> Unit,
     modifier: Modifier,
 ) {
-    JournalEditorHost(data, case.id, change, modifier) { openEntry, addEntry ->
-        val entries = data.caseJournal(case.id)
+    JournalEditorHost(data, case.id, change, modifier, copyMarkdown) { openEntry, addEntry ->
+        val entries = remember(data.journalEntries, case.id) { data.caseJournal(case.id) }
+        var types by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+        var review by rememberSaveable { mutableStateOf(false) }
+        var tag by rememberSaveable { mutableStateOf<String?>(null) }
+        val filter = JournalFilter(types.toSet(), review, tag)
+        val matches = remember(entries, filter) {
+            entries.mapNotNull { entry -> filter.fragments(entry)?.let { entry.id to it } }.toMap()
+        }
+        val visible = remember(matches, entries) { entries.filter { it.id in matches } }
         var selectedIds by rememberSaveable(case.id) { mutableStateOf(arrayListOf<String>()) }
         val selection = remember(selectedIds) { selectedIds.toSet() }
-        val selectedEntries = entries.filter { it.id in selection }
+        val selectedEntries = visible.filter { it.id in selection }
         val activeIds = selectedEntries.mapTo(mutableSetOf(), JournalEntry::id)
         val selecting = activeIds.isNotEmpty()
         val leave = { if (selecting) selectedIds = arrayListOf() else back() }
@@ -53,17 +61,23 @@ internal fun JournalScreen(
                     CopyJournalButton("Копіювати журнал у Markdown") { copyMarkdown(data.exportJournal(entries)) }
                 }
             }
+            if (!selecting && entries.isNotEmpty()) JournalFilters(entries, filter) {
+                types = ArrayList(it.types)
+                review = it.review
+                tag = it.tag
+            }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                if (entries.isEmpty()) {
+                if (visible.isEmpty()) {
                     item("empty-journal") {
                         Text(
-                            "Поки що немає записів", Modifier.padding(vertical = 16.dp),
+                            if (filter.active) "Немає збігів" else "Поки що немає записів", Modifier.padding(vertical = 16.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 journalRows(
-                    entries, data.journalTagIcons, data::journalChallengeTitle, openEntry,
+                    visible, data.journalTagIcons, data::journalChallengeTitle, openEntry,
+                    fragments = matches,
                     copy = { copyMarkdown(data.exportJournalEntry(it)) },
                     delete = { id -> change({ it.deleteJournalEntry(case.id, id) }, {}) },
                     stickyDates = true,

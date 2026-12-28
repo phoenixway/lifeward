@@ -14,6 +14,9 @@ data class JournalEntry(
     val tags: List<String>? = null,
     val syntaxVersion: Int = JournalSyntax.LEGACY,
     val blockIds: List<String>? = null,
+    val reviewEntry: Boolean = false,
+    val reviewBlocks: List<String>? = null,
+    val reviewMoved: Boolean = false,
 )
 
 fun Workspace.caseJournal(caseId: String): List<JournalEntry> =
@@ -26,7 +29,9 @@ fun Workspace.journalChallengeTitle(entry: JournalEntry): String? =
     challenges.find { it.caseId == entry.caseId && it.id == entry.challengeId }?.title
         ?: entry.formerChallengeTitle
 
-fun Workspace.saveJournalEntry(entry: JournalEntry): Workspace {
+fun Workspace.saveJournalEntry(
+    entry: JournalEntry, explicitIds: List<String>? = null, markForReview: Boolean = false,
+): Workspace {
     if (entry.markdown.isBlank() || cases.none { it.id == entry.caseId }) return this
     val index = journalEntries.indexOfFirst { it.id == entry.id }
     val saved = entry.copy(title = entry.title.trim())
@@ -34,15 +39,18 @@ fun Workspace.saveJournalEntry(entry: JournalEntry): Workspace {
         if (entry.challengeId != null && challenges.none { it.id == entry.challengeId && it.caseId == entry.caseId }) {
             return this
         }
-        return copy(journalEntries = journalEntries + saved.withBlockIds(null))
+        return copy(journalEntries = journalEntries + saved.withBlockIds(null).keepReview(markForReview))
     }
     val current = journalEntries[index]
     if (current.caseId != entry.caseId) return this
     return copy(journalEntries = journalEntries.toMutableList().apply {
-        this[index] = current.copy(
+        val edited = current.copy(
             tags = saved.tags, title = saved.title, markdown = saved.markdown, occurredAt = saved.occurredAt,
             syntaxVersion = saved.syntaxVersion,
-        ).withBlockIds(current)
+        )
+        val identified = if (explicitIds == null) edited.withBlockIds(current)
+        else edited.copy(blockIds = explicitIds).also { it.savedBlocks() }
+        this[index] = identified.keepReview(markForReview)
     })
 }
 

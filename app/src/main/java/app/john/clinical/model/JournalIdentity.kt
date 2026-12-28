@@ -12,17 +12,21 @@ internal fun JournalEntry.savedBlocks(): List<SavedJournalBlock> {
 }
 
 internal fun JournalEntry.validateBlocks() {
-    if (syntaxVersion == JournalSyntax.LEGACY) require(blockIds == null)
-    else savedBlocks()
+    if (syntaxVersion != JournalSyntax.LEGACY || blockIds != null) savedBlocks()
+    require(!reviewMoved || reviewEntry)
+    val ids = blockIds.orEmpty().toSet()
+    val flags = reviewBlocks.orEmpty()
+    require(flags.distinct().size == flags.size && flags.all { it in ids })
 }
 
 // Match against the last committed text, never against positions from an intermediate draft.
 internal fun JournalEntry.withBlockIds(previous: JournalEntry?): JournalEntry {
-    if (syntaxVersion == JournalSyntax.LEGACY) {
+    if (syntaxVersion == JournalSyntax.LEGACY && previous?.blockIds == null) {
         require(previous == null || previous.syntaxVersion == JournalSyntax.LEGACY)
         return copy(blockIds = null)
     }
-    val base = previous?.takeIf { it.syntaxVersion == syntaxVersion }
+    require(syntaxVersion != JournalSyntax.LEGACY || previous?.syntaxVersion == JournalSyntax.LEGACY)
+    val base = previous?.takeIf { it.syntaxVersion == syntaxVersion && it.blockIds != null }
     if (base != null && base.markdown == markdown) return copy(blockIds = base.blockIds)
     val old = base?.savedBlocks().orEmpty()
     val next = parseJournal(markdown, syntaxVersion)

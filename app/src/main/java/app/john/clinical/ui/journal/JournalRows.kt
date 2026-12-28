@@ -36,10 +36,11 @@ internal fun LazyListScope.journalRows(
     entries: List<JournalEntry>,
     icons: Map<String, String>,
     challengeTitle: (JournalEntry) -> String?,
-    open: (String) -> Unit,
+    open: JournalActions,
     copy: (JournalEntry) -> Unit,
     delete: (String) -> Unit,
     stickyDates: Boolean = false,
+    fragments: Map<String, List<Int>> = emptyMap(),
     selectedIds: Set<String> = emptySet(),
     toggleSelection: ((String) -> Unit)? = null,
 ) {
@@ -71,7 +72,8 @@ internal fun LazyListScope.journalRows(
             item("journal-entry-${entry.id}") {
                 JournalRow(
                     entry, icons, Instant.ofEpochMilli(entry.occurredAt).atZone(zone).format(journalTime),
-                    challengeTitle(entry), { open(entry.id) }, { copy(entry) }, { delete(entry.id) },
+                    challengeTitle(entry), { open.edit(entry.id) }, { copy(entry) }, { delete(entry.id) },
+                    actions = open, fragments = fragments[entry.id].orEmpty(),
                     isSelected = entry.id in selectedIds, selecting = selectedIds.isNotEmpty(),
                     toggleSelection = toggleSelection?.let { toggle -> { toggle(entry.id) } },
                 )
@@ -90,11 +92,14 @@ private fun JournalRow(
     open: () -> Unit,
     copy: () -> Unit,
     delete: () -> Unit,
+    actions: JournalActions,
+    fragments: List<Int>,
     isSelected: Boolean,
     selecting: Boolean,
     toggleSelection: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
+    var expanded by rememberSaveable(fragments) { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     if (confirmingDelete) {
@@ -145,16 +150,32 @@ private fun JournalRow(
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     if (isSelected) Icon(Icons.Default.Check, null, tint = colors.primary)
                 }
-            } else Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Default.MoreVert, "Дії із записом")
+            } else {
+                TextButton(onClick = { actions.blocks(entry.id, fragments.firstOrNull()) },
+                    contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Text("Блоки" + if (entry.reviewBlocks.isNullOrEmpty()) "" else " · ${entry.reviewBlocks.size} ⚑")
                 }
-                DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("Редагувати") }, onClick = { menuOpen = false; open() })
-                    DropdownMenuItem(text = { Text("Копіювати Markdown") }, onClick = { menuOpen = false; copy() })
-                    DropdownMenuItem(text = { Text("Видалити") }, onClick = { menuOpen = false; confirmingDelete = true })
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Default.MoreVert, "Дії із записом")
+                    }
+                    DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = {
+                            Text(if (entry.reviewEntry) "Зняти позначку із запису" else "Запис до опрацювання")
+                        }, onClick = {
+                            menuOpen = false
+                            actions.mark(entry, !entry.reviewEntry, null)
+                        })
+                        DropdownMenuItem(text = { Text("Редагувати") }, onClick = { menuOpen = false; open() })
+                        DropdownMenuItem(text = { Text("Копіювати Markdown") }, onClick = { menuOpen = false; copy() })
+                        DropdownMenuItem(text = { Text("Видалити") }, onClick = { menuOpen = false; confirmingDelete = true })
+                    }
                 }
             }
+        }
+        if (entry.reviewEntry) {
+            Text(if (entry.reviewMoved) "До опрацювання · Після правки позначений блок не вдалося визначити. Перевірте запис."
+                else "До опрацювання", color = colors.tertiary, style = MaterialTheme.typography.labelMedium)
         }
         val labels = entry.tags.orEmpty().map { "#$it" }
         val symbols = entry.allTags().mapNotNull { icons[it] }.distinct()
@@ -173,8 +194,14 @@ private fun JournalRow(
         }
         MarkdownPreview(
             entry.markdown, Modifier.fillMaxWidth(), highlightTags = true,
-            interactive = toggleSelection == null, journalSyntax = entry.syntaxVersion,
+            interactive = !selecting, journalSyntax = entry.syntaxVersion,
+            visibleBlocks = if (expanded) emptyList() else fragments,
         )
+        if (fragments.isNotEmpty() && !selecting) {
+            TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                Text(if (expanded) "Лише збіги" else "Показати весь запис")
+            }
+        }
         HorizontalDivider(Modifier.padding(top = 14.dp))
     }
 }

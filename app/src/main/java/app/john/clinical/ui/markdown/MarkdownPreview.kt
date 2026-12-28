@@ -27,6 +27,7 @@ internal fun MarkdownPreview(
     interactive: Boolean = true,
     highlightTags: Boolean = false,
     journalSyntax: Int? = null,
+    visibleBlocks: List<Int> = emptyList(),
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -51,10 +52,10 @@ internal fun MarkdownPreview(
             })
             .build()
     }
-    val rendered by produceState<Spanned?>(null, markwon, source, highlightTags, journalSyntax, colors) {
+    val rendered by produceState<Spanned?>(null, markwon, source, highlightTags, journalSyntax, colors, visibleBlocks) {
         value = withContext(Dispatchers.Default) {
             val body = if (journalSyntax == null) markwon.toMarkdown(source)
-            else markwon.renderJournal(source, journalSyntax, colors)
+            else markwon.renderJournal(source, journalSyntax, colors, visibleBlocks)
             android.text.SpannableString(body).apply {
                 if (highlightTags) app.john.clinical.model.journalTag.findAll(this).forEach { match ->
                     val start = match.range.first
@@ -66,9 +67,13 @@ internal fun MarkdownPreview(
         }
     }
     AndroidView(
-        factory = { TextView(it).apply { setTextIsSelectable(interactive) } },
+        factory = { TextView(it) },
         modifier = modifier,
         update = {
+            if (it.isTextSelectable != interactive) {
+                it.setTextIsSelectable(interactive)
+                it.tag = null
+            }
             it.setTextColor(onSurface)
             it.textSize = textSize
             val preview = rendered

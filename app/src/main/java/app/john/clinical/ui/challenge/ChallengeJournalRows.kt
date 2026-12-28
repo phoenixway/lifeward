@@ -11,13 +11,14 @@ import app.john.clinical.ChangeWorkspace
 import app.john.clinical.markdown.exportJournalEntry
 import app.john.clinical.model.*
 import app.john.clinical.ui.journal.journalRows
+import app.john.clinical.ui.journal.JournalActions
 
 internal fun LazyListScope.challengeJournalRows(
     data: Workspace,
     challenge: ClinicalChallenge,
     change: ChangeWorkspace,
     copyMarkdown: (String) -> Unit,
-    open: (String) -> Unit,
+    open: JournalActions,
     add: () -> Unit,
 ) {
     item("challenge-journal-header") {

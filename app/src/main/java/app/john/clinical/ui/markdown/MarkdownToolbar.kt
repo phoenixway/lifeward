@@ -17,7 +17,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.foundation.background
 import app.john.clinical.ui.Pine
 import app.john.clinical.ui.Mint
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -61,11 +62,20 @@ internal fun MarkdownToolbar(
     enabled: Boolean,
     preview: Boolean = false,
     toggle: (() -> Unit)? = null,
+    semanticTools: (@Composable RowScope.() -> Unit)? = null,
     apply: (MarkdownFormat) -> Unit,
 ) {
     Row(if (toggle == null) Modifier else Modifier.fillMaxWidth().background(Pine)) {
+        var semantic by rememberSaveable { mutableStateOf(true) }
+        if (semanticTools != null && !preview) {
+            TextButton(onClick = { semantic = !semantic }, modifier = Modifier.width(48.dp),
+                contentPadding = PaddingValues(0.dp)) {
+                Text(if (semantic) "MD" else "Блоки", color = Mint, style = MaterialTheme.typography.labelMedium)
+            }
+        }
         val commands = if (toggle == null) Modifier.fillMaxWidth() else Modifier.weight(1f)
-        Row(commands.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (semanticTools != null && semantic && !preview) semanticTools()
+        else Row(commands.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             MarkdownFormat.entries.forEach { command ->
                 TextButton(
                     onClick = { apply(command) },

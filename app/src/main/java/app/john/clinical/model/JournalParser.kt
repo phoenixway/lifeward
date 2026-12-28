@@ -9,6 +9,7 @@ internal data class JournalBlock(
     val sourceRange: IntRange,
     val rawText: String,
     val content: String,
+    val fenced: Boolean = false,
 )
 
 private data class Fence(val marker: Char, val width: Int) {
@@ -39,7 +40,7 @@ private data class Fence(val marker: Char, val width: Int) {
     }
 }
 
-private fun JournalRegistry.marker(line: String, start: Int = 0): JournalType? {
+internal fun JournalRegistry.marker(line: String, start: Int = 0): JournalType? {
     val colon = line.indexOf(':', start)
     return if (colon > start) this[line.substring(start, colon)] else null
 }
@@ -56,14 +57,19 @@ private class Multiline(val type: JournalType, val start: Int, var end: Int) {
     }
 }
 
-internal fun parseJournal(source: String, version: Int = JournalSyntax.CURRENT): List<JournalBlock> {
+internal data class JournalDocument(val blocks: List<JournalBlock>, val unclosedFence: Boolean)
+
+internal fun parseJournal(source: String, version: Int = JournalSyntax.CURRENT): List<JournalBlock> =
+    scanJournal(source, version).blocks
+
+internal fun scanJournal(source: String, version: Int = JournalSyntax.CURRENT): JournalDocument {
     val registry = JournalSyntax.registry(version)
     val blocks = mutableListOf<JournalBlock>()
     var active: Multiline? = null
     var fence: Fence? = null
 
-    fun emit(type: JournalType, kind: JournalSyntaxKind, start: Int, end: Int, content: String) {
-        blocks += JournalBlock(type, kind, start until end, source.substring(start, end), content)
+    fun emit(type: JournalType, kind: JournalSyntaxKind, start: Int, end: Int, content: String, fenced: Boolean = false) {
+        blocks += JournalBlock(type, kind, start until end, source.substring(start, end), content, fenced)
     }
 
     fun finish() {
@@ -98,11 +104,11 @@ internal fun parseJournal(source: String, version: Int = JournalSyntax.CURRENT):
                 val escaped = line.startsWith('\\') && syntax?.marker(line, 1) != null
                 if (current != null) current.append(source, start, end, escaped)
                 else if (line.isNotBlank()) {
-                    emit(JournalSyntax.plain, JournalSyntaxKind.PLAIN, start, end, if (escaped) line.drop(1) else line)
+                    emit(JournalSyntax.plain, JournalSyntaxKind.PLAIN, start, end, if (escaped) line.drop(1) else line, inside != null || fence != null)
                 }
             }
         }
     }
     finish()
-    return blocks
+    return JournalDocument(blocks, fence != null)
 }
