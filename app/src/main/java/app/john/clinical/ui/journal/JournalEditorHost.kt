@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.john.clinical.ui.Mint
 import app.john.clinical.ui.components.Confirm
 import app.john.clinical.ui.components.EditorTopBar
-import com.google.gson.Gson
+import app.john.clinical.data.JournalDraft
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -27,11 +27,6 @@ import app.john.clinical.ui.components.formatDate
 import app.john.clinical.ui.components.pickDateTime
 import app.john.clinical.ui.markdown.MarkdownInput
 import java.util.UUID
-
-private data class JournalDraft(
-    val entry: JournalEntry,
-    val iconChanges: Map<String, String?>,
-)
 
 @Composable
 internal fun JournalEditorHost(
@@ -46,7 +41,6 @@ internal fun JournalEditorHost(
     val contentState = rememberSaveableStateHolder()
     val context = LocalContext.current
     val drafts = remember { context.getSharedPreferences("journal-drafts", android.content.Context.MODE_PRIVATE) }
-    val gson = remember { Gson() }
     val newKey = "new/$caseId/${challenge?.id.orEmpty()}"
     val id = openedId
     if (id == null) {
@@ -61,11 +55,13 @@ internal fun JournalEditorHost(
         val entry = data.journalEntries.find { it.id == id && it.caseId == caseId }
         val draftKey = "entry/$caseId/$id"
         val restored = remember {
-            drafts.getString(draftKey, null)?.let { gson.fromJson(it, JournalDraft::class.java) }
+            drafts.getString(draftKey, null)?.let { JournalDraft.decode(it) }
         }
         val original = remember {
-            entry ?: JournalEntry(id, caseId, restored?.entry?.occurredAt ?: System.currentTimeMillis(),
-                "", "", challenge?.id)
+            entry?.copy(blockIds = null) ?: JournalEntry(
+                id, caseId, restored?.entry?.occurredAt ?: System.currentTimeMillis(), "", "", challenge?.id,
+                syntaxVersion = restored?.entry?.syntaxVersion ?: JournalSyntax.CURRENT,
+            )
         }
         var record by remember { mutableStateOf(restored?.entry ?: original) }
         var iconChanges by remember { mutableStateOf(restored?.iconChanges.orEmpty()) }
@@ -87,7 +83,7 @@ internal fun JournalEditorHost(
                 clearDraft()
                 return
             }
-            val edit = drafts.edit().putString(draftKey, gson.toJson(JournalDraft(next, changes)))
+            val edit = drafts.edit().putString(draftKey, JournalDraft(next, changes).encode())
             if (entry == null) edit.putString(newKey, id)
             edit.apply()
         }
@@ -133,10 +129,20 @@ internal fun JournalEditorHost(
         }
         Column(modifier.imePadding()) {
             EditorTopBar(if (entry == null) "Новий запис" else "Запис журналу", back) {
-                if (entry != null) Box {
+                if (entry != null || original.syntaxVersion == JournalSyntax.LEGACY) Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Дії запису", tint = Mint) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Видалити запис") }, onClick = {
+                        if (original.syntaxVersion == JournalSyntax.LEGACY) {
+                            val enabled = record.syntaxVersion != JournalSyntax.LEGACY
+                            DropdownMenuItem(
+                                text = { Text(if (enabled) "Повернути звичайний текст" else "Увімкнути семантичні блоки") },
+                                onClick = {
+                                    menu = false
+                                    update(record.copy(syntaxVersion = if (enabled) JournalSyntax.LEGACY else JournalSyntax.CURRENT))
+                                },
+                            )
+                        }
+                        if (entry != null) DropdownMenuItem(text = { Text("Видалити запис") }, onClick = {
                             menu = false
                             deleting = true
                         })
@@ -181,7 +187,7 @@ internal fun JournalEditorHost(
             MarkdownInput(
                 record.markdown, { update(record.copy(markdown = it)) },
                 Modifier.fillMaxWidth().weight(1f), suggestions = popular, fillHeight = true,
-                journalPreview = preview, togglePreview = {
+                journalPreview = preview, journalSyntax = record.syntaxVersion, togglePreview = {
                     focus.clearFocus()
                     preview = !preview
                 },

@@ -12,6 +12,8 @@ data class JournalEntry(
     val challengeId: String? = null,
     val formerChallengeTitle: String? = null,
     val tags: List<String>? = null,
+    val syntaxVersion: Int = JournalSyntax.LEGACY,
+    val blockIds: List<String>? = null,
 )
 
 fun Workspace.caseJournal(caseId: String): List<JournalEntry> =
@@ -32,12 +34,15 @@ fun Workspace.saveJournalEntry(entry: JournalEntry): Workspace {
         if (entry.challengeId != null && challenges.none { it.id == entry.challengeId && it.caseId == entry.caseId }) {
             return this
         }
-        return copy(journalEntries = journalEntries + saved)
+        return copy(journalEntries = journalEntries + saved.withBlockIds(null))
     }
     val current = journalEntries[index]
     if (current.caseId != entry.caseId) return this
     return copy(journalEntries = journalEntries.toMutableList().apply {
-        this[index] = current.copy(tags = saved.tags, title = saved.title, markdown = saved.markdown, occurredAt = saved.occurredAt)
+        this[index] = current.copy(
+            tags = saved.tags, title = saved.title, markdown = saved.markdown, occurredAt = saved.occurredAt,
+            syntaxVersion = saved.syntaxVersion,
+        ).withBlockIds(current)
     })
 }
 

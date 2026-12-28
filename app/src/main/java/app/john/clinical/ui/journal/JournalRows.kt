@@ -171,7 +171,10 @@ private fun JournalRow(
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
             )
         }
-        MarkdownPreview(entry.markdown, Modifier.fillMaxWidth(), highlightTags = true, interactive = toggleSelection == null)
+        MarkdownPreview(
+            entry.markdown, Modifier.fillMaxWidth(), highlightTags = true,
+            interactive = toggleSelection == null, journalSyntax = entry.syntaxVersion,
+        )
         HorizontalDivider(Modifier.padding(top = 14.dp))
     }
 }

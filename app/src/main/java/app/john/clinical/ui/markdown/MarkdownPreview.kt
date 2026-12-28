@@ -21,7 +21,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun MarkdownPreview(source: String, modifier: Modifier = Modifier, interactive: Boolean = true, highlightTags: Boolean = false) {
+internal fun MarkdownPreview(
+    source: String,
+    modifier: Modifier = Modifier,
+    interactive: Boolean = true,
+    highlightTags: Boolean = false,
+    journalSyntax: Int? = null,
+) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val textSize = MaterialTheme.typography.bodyLarge.fontSize.value
@@ -45,15 +51,19 @@ internal fun MarkdownPreview(source: String, modifier: Modifier = Modifier, inte
             })
             .build()
     }
-    val rendered by produceState<Spanned?>(null, markwon, source, highlightTags) {
-        value = withContext(Dispatchers.Default) { android.text.SpannableString(markwon.toMarkdown(source)).apply {
-            if (highlightTags) app.john.clinical.model.journalTag.findAll(this).forEach { match ->
-                val start = match.range.first
-                val end = match.range.last + 1
-                setSpan(android.text.style.ForegroundColorSpan(primary), start, end, 33)
-                setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, end, 33)
+    val rendered by produceState<Spanned?>(null, markwon, source, highlightTags, journalSyntax, colors) {
+        value = withContext(Dispatchers.Default) {
+            val body = if (journalSyntax == null) markwon.toMarkdown(source)
+            else markwon.renderJournal(source, journalSyntax, colors)
+            android.text.SpannableString(body).apply {
+                if (highlightTags) app.john.clinical.model.journalTag.findAll(this).forEach { match ->
+                    val start = match.range.first
+                    val end = match.range.last + 1
+                    setSpan(android.text.style.ForegroundColorSpan(primary), start, end, 33)
+                    setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, end, 33)
+                }
             }
-        } }
+        }
     }
     AndroidView(
         factory = { TextView(it).apply { setTextIsSelectable(interactive) } },

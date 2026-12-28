@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +31,7 @@ internal fun MarkdownInput(
     fillHeight: Boolean = false,
     showToolbar: Boolean = true,
     journalPreview: Boolean? = null,
+    journalSyntax: Int? = null,
     togglePreview: (() -> Unit)? = null,
 ) {
     val currentValue by rememberUpdatedState(value)
@@ -44,6 +46,9 @@ internal fun MarkdownInput(
         if (showToolbar && journalPreview == null) MarkdownToolbar(enabled = field != null) { format ->
             field?.let { format.applyTo(it) }
         }
+        var selectionStart by rememberSaveable { mutableIntStateOf(-1) }
+        var selectionEnd by rememberSaveable { mutableIntStateOf(-1) }
+        var scroll by rememberSaveable { mutableIntStateOf(0) }
         var cursor by remember { mutableIntStateOf(-1) }
         val token = if (suggestions != null && cursor in 1..value.length) {
             app.john.clinical.model.journalTag.findAll(value.substring(0, cursor) + "x")
@@ -59,7 +64,7 @@ internal fun MarkdownInput(
         if (journalPreview == true) {
             MarkdownPreview(value.ifBlank { "Текст порожній" },
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(12.dp),
-                interactive = false, highlightTags = true)
+                interactive = false, highlightTags = true, journalSyntax = journalSyntax)
         } else AndroidView(
             factory = { viewContext ->
                 MarkdownEditText(viewContext, editor).apply {
@@ -92,14 +97,29 @@ internal fun MarkdownInput(
                 it.setHintTextColor(colors.onSurfaceVariant.toArgb())
                 it.textSize = textSize
                 if (it.text.toString() != value) {
-                    val selection = it.selectionStart
+                    val start = if (selectionStart >= 0) selectionStart else it.selectionStart
+                    val end = if (selectionEnd >= 0) selectionEnd else it.selectionEnd
                     it.setText(value)
-                    it.setSelection(if (selection < 0) value.length else selection.coerceAtMost(value.length))
+                    if (start < 0 || end < 0) it.setSelection(value.length)
+                    else it.setSelection(start.coerceAtMost(value.length), end.coerceAtMost(value.length))
+                    if (journalPreview != null && selectionStart >= 0) {
+                        selectionStart = -1
+                        selectionEnd = -1
+                        val y = scroll
+                        it.post { it.scrollTo(0, y) }
+                    }
                 }
             },
         )
         LaunchedEffect(journalPreview) { if (journalPreview == true) cursor = -1 }
-        if (journalPreview != null) MarkdownToolbar(field != null, journalPreview, togglePreview) { format ->
+        if (journalPreview != null) MarkdownToolbar(field != null, journalPreview, toggle = {
+            if (!journalPreview) field?.let {
+                selectionStart = it.selectionStart
+                selectionEnd = it.selectionEnd
+                scroll = it.scrollY
+            }
+            togglePreview?.invoke()
+        }) { format ->
             field?.let { format.applyTo(it) }
         }
     }
