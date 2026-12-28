@@ -67,7 +67,7 @@ internal fun JournalEditorHost(
                     val located = draft.locate(source, orders)
                     val editing = JournalEditing(draft.entry.markdown, draft.entry.syntaxVersion)
                     val offset = located?.minOrNull()?.let { editing.blocks[it].sourceRange.first }
-                    val edit = if (type != null && offset != null && located != null)
+                    val edit = if (type != null && offset != null)
                         editing.retype(located, type, offset) else null
                     when {
                         offset == null -> Toast.makeText(context,

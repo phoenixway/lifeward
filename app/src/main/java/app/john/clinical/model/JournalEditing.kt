@@ -93,7 +93,11 @@ internal class JournalEditing(private val source: String, private val version: I
             mode == BlockInput.MULTILINE -> type.marker + eol
             else -> type.marker + " "
         }
-        val guard = !plain && (mode == BlockInput.MULTILINE || pos < source.length && source.afterBreak(pos) < source.length)
+        val following = source.afterBreak(if (block == null) lineEnd else pos)
+        val needsBoundary = following < source.length && blocks.none {
+            it.sourceRange.first == following && it.kind != JournalSyntaxKind.PLAIN
+        }
+        val guard = !plain && (mode == BlockInput.MULTILINE || needsBoundary)
         val value = prefix + if (guard) eol + "***" else ""
         val cursor = pos + prefix.length
         val edit = transform(listOf(Patch(pos, pos, value)), at, at) ?: return null
@@ -124,8 +128,11 @@ internal class JournalEditing(private val source: String, private val version: I
                 }
                 !plain -> patches += Patch(from, from + raw.indexOf(':'), type.aliases.first())
                 block.kind == JournalSyntaxKind.SINGLE -> {
-                    val escape = if (JournalSyntax.registry(JournalSyntax.CURRENT)!!.marker(block.content) != null) "\\" else ""
-                    patches += Patch(from, from + raw.length - block.content.length, guard + escape)
+                    // Strip only the optional separator space. Remaining indentation belongs to Markdown.
+                    val colonEnd = raw.indexOf(':') + 1
+                    val prefix = colonEnd + if (raw.getOrNull(colonEnd) == ' ') 1 else 0
+                    val literal = JournalSyntax.registry(version)!!.marker(raw.substring(prefix)) != null
+                    patches += Patch(from, from + prefix, guard + if (literal) "\\" else "")
                 }
                 else -> {
                     val header = raw.afterBreak(raw.lineEnd(0))
@@ -141,7 +148,7 @@ internal class JournalEditing(private val source: String, private val version: I
                 }
             }
         }
-        return transform(patches, start, end, targets, retired)
+        return transform(patches, start, end, targets, retired, type)
     }
 
     // Verify all untouched boundaries against the real parser. Refuse edits that would
@@ -149,6 +156,7 @@ internal class JournalEditing(private val source: String, private val version: I
     private fun transform(
         patches: List<Patch>, start: Int, end: Int,
         targets: Map<Int, Int> = emptyMap(), retired: Set<Int> = emptySet(),
+        targetType: JournalType? = null,
     ): JournalEdit? {
         val text = buildString {
             var offset = 0
@@ -178,7 +186,12 @@ internal class JournalEditing(private val source: String, private val version: I
             while (patch < patches.size && patches[patch].start < old.sourceRange.first) delta += patches[patch++].delta
             val pos = old.sourceRange.first + delta + (targets[i] ?: 0)
             val order = byStart[pos] ?: return null
-            if (i !in targets && next[order].rawText != old.rawText) return null
+            val result = next[order]
+            if (i in targets) {
+                if (result.type != targetType || (old.kind == JournalSyntaxKind.SINGLE && result.fenced)) return null
+            } else if (result.rawText != old.rawText || result.type != old.type || result.fenced != old.fenced) {
+                return null
+            }
             origins[order] = i
         }
         return JournalEdit(text, mapCursor(start), mapCursor(end), origins)

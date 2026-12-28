@@ -131,6 +131,25 @@ class JournalEditingTest {
     }
 
     @Test
+    fun removingTypePreservesMarkdownIndentationAndDoesNotOpenAFence() {
+        for (line in listOf("    code", "\t- вкладений пункт", "  f: текст")) {
+            val typed = line.edit(fact, line.length)
+            val restored = typed.text.edit(plain, typed.start)
+            assertEquals(line, restored.text)
+            assertEquals(line.length, restored.start)
+        }
+        assertNull(JournalEditing("f: ~~~\nd: далі").apply(plain, 1))
+        assertNull(JournalEditing("f: ```").apply(plain, 1))
+    }
+
+    @Test
+    fun followingMarkerAlreadyClosesTheInsertedHeader() {
+        val edit = "до\n\nd: потім".edit(fact, 3)
+        assertEquals("до\nФакт: \nd: потім", edit.text)
+        assertEquals(listOf(0, null, 1), edit.origins)
+    }
+
+    @Test
     fun repeatedCommandsNeverDuplicateOrDropBody() {
         val body = "📝 **дані**: 14:35 #огляд"
         var text = body
