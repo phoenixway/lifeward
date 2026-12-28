@@ -76,7 +76,8 @@ fun Workspace.deleteJournalEntry(caseId: String, id: String, keepQuotes: Boolean
             (from.lost == LostBlock.ENTRY_DELETED && to.lost == LostBlock.ENTRY_DELETED)
     }
     val book = observations.remap(id) { if (keepQuotes) it.copy(lost = LostBlock.ENTRY_DELETED) else null }
-    return copy(observations = book, domain = domain.removeEntry(id, keepQuotes),
+    return copy(recognitionDecisions = recognitionDecisions.filterValues { it.entryId != id },
+        observations = book, domain = domain.removeEntry(id, keepQuotes),
         journalEntries = journalEntries.filterNot { it.id == id }, journalNetwork = network.retain(remaining)).also {
         if (keepQuotes) it.keepDeletedQuotes = id
     }

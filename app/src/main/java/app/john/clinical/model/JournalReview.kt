@@ -65,6 +65,7 @@ internal data class JournalFilter(
 internal enum class BlockOperation(val title: String, val multiple: Boolean = true) {
     CONTINUE("Продовжити"),
     USE("Використати"),
+    RECOGNIZE("Розпізнати спостереження"),
     LINK("Пов’язати", false),
     HISTORY("Пов’язана історія", false),
     COPY("Копіювати зміст"),

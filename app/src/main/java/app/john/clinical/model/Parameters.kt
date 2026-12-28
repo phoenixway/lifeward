@@ -22,10 +22,11 @@ enum class TemporalBehavior(val label: String) {
 @Serializable
 data class ParameterOption(
     val name: String, val code: String = "", val description: String = "", val id: String = observationId(),
+    val aliases: List<String>? = null,
 )
 
 @Serializable
-data class Component(val version: String, val required: Boolean = true)
+data class Component(val version: String, val required: Boolean = true, val key: String? = null)
 
 @Serializable
 data class Parameter(
@@ -42,6 +43,7 @@ data class Parameter(
     val no: String = "Ні",
     val id: String = observationId(),
     val version: String = observationId(),
+    val recognition: RecognitionRules? = null,
 ) {
     val caption get() = shortName.ifBlank { name } + if (unit.isBlank()) "" else " · $unit"
 }
@@ -60,8 +62,12 @@ data class ParameterCatalog(
     val contexts: List<String> = emptyList(),
     val presets: List<ObservationSet> = emptyList(),
 ) {
-    val versions get() = definitions.associateBy { it.version }
-    val latest get() = definitions.associateBy { it.id }
+    @delegate:kotlin.jvm.Transient
+    val versions by lazy { definitions.associateBy { it.version } }
+    @delegate:kotlin.jvm.Transient
+    internal val recognizer by lazy { ObservationRecognizer(this) }
+    @delegate:kotlin.jvm.Transient
+    val latest by lazy { definitions.associateBy { it.id } }
     fun number(parameter: Parameter) = definitions.filter { it.id == parameter.id }.indexOf(parameter) + 1
 
     fun available(p: Parameter): Boolean = p.id !in archived && p.parts.none { versions[it.version]?.id in archived }
@@ -103,6 +109,7 @@ data class ParameterCatalog(
             val children = p.parts.map { seen.getValue(it.version) }
             require(children.distinctBy { it.id }.size == children.size &&
                 children.all { it.id != p.id && it.kind != ValueKind.COMPOSITE }) { "Перевірте компоненти" }
+            p.compileRules(seen)
             seen[p.version] = p
         }
         val ids = latest.keys

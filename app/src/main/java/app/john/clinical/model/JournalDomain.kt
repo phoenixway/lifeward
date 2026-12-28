@@ -168,10 +168,10 @@ internal class DomainIndex(val data: Workspace) {
     }
 }
 
-internal fun Workspace.requireSources(caseId: String, sources: List<BlockSnapshot>) {
+internal fun Workspace.requireSources(caseId: String, sources: List<BlockSnapshot>, journal: JournalIndex? = null) {
     require(cases.any { it.id == caseId && it.archivedAt == null })
     if (sources.isEmpty()) return
-    val index = JournalIndex(this)
+    val index = journal ?: JournalIndex(this)
     require(sources.all { it.content.isNotBlank() && index.state(caseId, it) == QuoteState.CURRENT })
 }
 

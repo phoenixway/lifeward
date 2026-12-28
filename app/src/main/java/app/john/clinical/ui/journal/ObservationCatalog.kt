@@ -72,7 +72,8 @@ private fun OrderRow(name: String, index: Int, move: (Int) -> Unit, remove: () -
 private fun <T> List<T>.move(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }.toList()
 
 @Composable
-private fun DefinitionEditor(catalog: ParameterCatalog, initial: Parameter, close: () -> Unit,
+internal fun DefinitionEditor(catalog: ParameterCatalog, initial: Parameter, close: () -> Unit,
+    example: String = "",
     save: (ParameterCatalog) -> Unit) {
     var json by rememberSaveable { mutableStateOf(Json.encodeToString(Parameter.serializer(), initial)) }
     val p = remember(json) { Json.decodeFromString(Parameter.serializer(), json) }
@@ -87,7 +88,7 @@ private fun DefinitionEditor(catalog: ParameterCatalog, initial: Parameter, clos
             ObservationText("Категорія", p.category) { update(p.copy(category = it.trimStart())) }
             ObservationMenu(p.kind.label, ValueKind.entries, { it.label }) {
                 if (p.kind != it) update(p.copy(kind = it, parts = emptyList(), options = emptyList(), unit = "",
-                    behavior = TemporalBehavior.MEASUREMENT, allowOther = false))
+                    behavior = TemporalBehavior.MEASUREMENT, allowOther = false, recognition = p.recognition?.copy(units = emptyList(), templates = emptyList())))
             }
             if (p.kind.numeric) ObservationText("Одиниця", p.unit) { update(p.copy(unit = it)) }
             if (p.kind != ValueKind.COMPOSITE) ObservationMenu(p.behavior.label, TemporalBehavior.entries.filter {
@@ -106,6 +107,9 @@ private fun DefinitionEditor(catalog: ParameterCatalog, initial: Parameter, clos
                         update(p.copy(options = p.options - option))
                     }
                     ObservationText("Назва варіанта", option.name) { replace(option.copy(name = it)) }
+                    key(option.id) {
+                        Synonyms("Синоніми варіанта через ;", option.aliases.orEmpty()) { replace(option.copy(aliases = it)) }
+                    }
                     if (p.kind == ValueKind.ORDINAL) {
                         ObservationText("Позначка рівня", option.code) { replace(option.copy(code = it)) }
                         ObservationText("Критерії", option.description, true) { replace(option.copy(description = it)) }
@@ -121,6 +125,9 @@ private fun DefinitionEditor(catalog: ParameterCatalog, initial: Parameter, clos
                     val child = versions.getValue(part.version)
                     OrderRow(child.caption + " · v" + catalog.number(child), i,
                         { update(p.copy(parts = p.parts.move(i, it))) }) { update(p.copy(parts = p.parts - part)) }
+                    ObservationText("Ключ для шаблону", part.key.orEmpty()) { name ->
+                        update(p.copy(parts = p.parts.map { if (it == part) it.copy(key = name.ifBlank { null }) else it }))
+                    }
                     FilterChip(part.required, { update(p.copy(parts = p.parts.map {
                         if (it == part) it.copy(required = !part.required) else it
                     })) }, label = { Text(if (part.required) "Обов’язковий" else "Необов’язковий") })
@@ -133,12 +140,13 @@ private fun DefinitionEditor(catalog: ParameterCatalog, initial: Parameter, clos
                 CatalogSearch(catalog.latest.values.filter { it.id != p.id && it.id !in ids &&
                     it.kind != ValueKind.COMPOSITE && catalog.available(it) }) { list ->
                     list.forEach { child ->
-                        TextButton(onClick = { update(p.copy(parts = p.parts + Component(child.version))) }) {
+                        TextButton(onClick = { update(p.copy(parts = p.parts + Component(child.version, key = generateSequence(1) { it + 1 }.map { "v$it" }.first { k -> p.parts.none { it.key == k } }))) }) {
                             Text("+ " + child.caption)
                         }
                     }
                 }
             }
+            key(p.kind) { RuleEditor(catalog, p, example, ::update) }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(modifier = Modifier.fillMaxWidth(), onClick = {
@@ -235,7 +243,7 @@ internal fun CatalogEditor(actions: JournalActions, close: () -> Unit) {
                 }
             }
         }
-        parameter?.let { DefinitionEditor(catalog, catalog.latest[it] ?: Parameter("", ValueKind.DECIMAL), done, ::save) }
+        parameter?.let { DefinitionEditor(catalog, catalog.latest[it] ?: Parameter("", ValueKind.DECIMAL), done, save = ::save) }
         preset?.let { id -> SetEditor(catalog, catalog.presets.find { it.id == id } ?: ObservationSet("", emptyList()), done, ::save) }
     }
 }

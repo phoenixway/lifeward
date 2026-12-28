@@ -239,6 +239,11 @@ private fun ObservationDetails(actions: JournalActions, session: ObservationSess
         LazyColumn(contentPadding = PaddingValues(12.dp)) {
             item {
                 Text("Записано " + observationTime(session.recordedAt))
+                val original = session.history.first()
+                original.recognition?.let { trace ->
+                    Text("Розпізнано · " + trace.rule + if (trace.corrected) " · уточнено" else "")
+                    Text(original.sources.single().content.substring(trace.start, trace.end))
+                }
                 if (session.history.size > 1) TextButton(onClick = { showHistory = !showHistory }) {
                     Text("Історія версій · ${session.history.size}")
                 }

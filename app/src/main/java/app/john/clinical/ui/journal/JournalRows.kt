@@ -111,6 +111,8 @@ private fun JournalRow(
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(fragments) { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var recognize by rememberSaveable(entry.id) { mutableStateOf(false) }
+    if (recognize) RecognitionPage(actions, listOf(entry)) { recognize = false }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     if (confirmingDelete) {
         DeleteJournalDialog({ confirmingDelete = false }) { keep ->
@@ -176,6 +178,8 @@ private fun JournalRow(
                             menuOpen = false
                             actions.mark(entry, !entry.reviewEntry, null)
                         })
+                        DropdownMenuItem(text = { Text(BlockOperation.RECOGNIZE.title) },
+                            onClick = { menuOpen = false; recognize = true })
                         DropdownMenuItem(text = { Text("Редагувати") }, onClick = { menuOpen = false; open() })
                         DropdownMenuItem(text = { Text("Копіювати Markdown") }, onClick = { menuOpen = false; copy() })
                         DropdownMenuItem(text = { Text("Видалити") }, onClick = { menuOpen = false; confirmingDelete = true })

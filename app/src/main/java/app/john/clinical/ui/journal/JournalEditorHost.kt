@@ -29,6 +29,8 @@ import app.john.clinical.ui.components.formatDate
 import app.john.clinical.ui.components.pickDateTime
 import app.john.clinical.ui.markdown.MarkdownInput
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun JournalEditorHost(
@@ -50,6 +52,7 @@ internal fun JournalEditorHost(
     var target by rememberSaveable { mutableStateOf<Int?>(null) }
     var undoType by remember { mutableStateOf<JournalDraft?>(null) }
     val index = remember(data) { JournalIndex(data) }
+    var justSaved by remember(caseId) { mutableStateOf<String?>(null) }
     val replyKey = "reply/$caseId"
     val pending = drafts.getString(replyKey, null)?.takeUnless { it in index.entries }
     var history by remember { mutableStateOf<BlockSnapshot?>(null) }
@@ -105,6 +108,22 @@ internal fun JournalEditorHost(
         dismissButton = { TextButton(onClick = { conflict = false }) { Text("Скасувати") } })
     history?.let { RelatedHistory(actions, it) { history = null } }
     jump?.let { OriginalBlock(index, it) { jump = null } }
+    val recent = index.entries[justSaved]
+    if (recent != null && recent.caseId == caseId) {
+        LaunchedEffect(recent) {
+            val count = withContext(Dispatchers.Default) {
+                runCatching {
+                    val history = RecognitionHistory(data)
+                    data.catalog.recognizer.recognize(recent).candidates.count {
+                        it.id !in data.recognitionDecisions && history.registration(it).session == null
+                    }
+                }.getOrDefault(0)
+            }
+            if (count > 0) Toast.makeText(context,
+                "Розпізнано · $count. Перевірте через меню запису.", Toast.LENGTH_LONG).show()
+            justSaved = null
+        }
+    }
     val id = openedId
     if (id == null) {
         val source = data.journalEntries.find { it.caseId == caseId && it.id == browse }
@@ -202,7 +221,10 @@ internal fun JournalEditorHost(
                 require(saving.reply != null || record.challengeId == null || current.challenges.any { it.id == record.challengeId && it.caseId == caseId })
                 saving.commit(current, mark).copy(journalTagIcons = icons)
             }, {
-                if (draft == saving) finish()
+                if (draft == saving) {
+                    if (drafts.getBoolean("auto-recognition", false)) justSaved = id
+                    finish()
+                }
             })
         }
         val challengeTitle = data.journalChallengeTitle(record)

@@ -1,0 +1,25 @@
+{
+  "definitions": [
+    {"id":"temp","version":"temp-1","name":"Температура","kind":"DECIMAL","unit":"°C","shortName":"т",
+     "recognition":{"aliases":["темп","temp"],"units":["°С"],"templates":["т {value}","{value}°C"]}},
+    {"id":"rate","version":"rate-1","name":"ЧДР","kind":"INTEGER","recognition":{"aliases":["RR"]}},
+    {"id":"refill","version":"refill-1","name":"ЧНК","kind":"DECIMAL"},
+    {"id":"pulse","version":"pulse-1","name":"ЧСС","kind":"INTEGER","recognition":{"aliases":["HR"]}},
+    {"id":"high","version":"high-1","name":"САТ","kind":"INTEGER"},
+    {"id":"low","version":"low-1","name":"ДАТ","kind":"INTEGER"},
+    {"id":"pressure","version":"pressure-1","name":"Тонометрія","kind":"COMPOSITE","shortName":"АТ",
+     "parts":[{"version":"high-1","key":"sys"},{"version":"low-1","key":"dia"},{"version":"pulse-1","key":"hr","required":false}],
+     "recognition":{"templates":["ат {sys}/{dia} ЧСС {hr}","ат {sys}/{dia}","ат {sys} {dia} {hr}","{sys} {dia} {hr}"]}},
+    {"id":"colour","version":"colour-1","name":"Колір слизових","kind":"ENUM",
+     "recognition":{"aliases":["слизові"]},"options":[{"id":"pale","name":"Бліді","aliases":["бліда","блідий"]}]},
+    {"id":"event","version":"event-1","name":"Блювання","kind":"BOOLEAN","yes":"Є","no":"Немає",
+     "recognition":{"yes":["було"],"no":["відсутнє"],"templates":["блювання {value}"]}},
+    {"id":"level","version":"level-1","name":"Активність","kind":"ORDINAL",
+     "options":[{"id":"up","name":"Висока","code":"2","aliases":["зросла"]}]},
+    {"id":"sign","version":"sign-1","name":"Ознаки","kind":"MULTI",
+     "options":[{"id":"alpha","name":"Альфа"},{"id":"beta","name":"Бета"}]},
+    {"id":"weight","version":"weight-1","name":"Маса","unit":"кг","kind":"DECIMAL"},
+    {"id":"drink","version":"drink-1","name":"Вода","unit":"мл","kind":"DECIMAL"},
+    {"id":"volume","version":"volume-1","name":"Об’єм","unit":"мл","kind":"DECIMAL"}
+  ]
+}

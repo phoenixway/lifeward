@@ -12,7 +12,7 @@ internal data class JournalBlock(
     val fenced: Boolean = false,
 )
 
-private data class Fence(val marker: Char, val width: Int) {
+internal data class Fence(val marker: Char, val width: Int) {
     fun closes(line: String): Boolean {
         val start = line.indent()
         if (start > 3) return false

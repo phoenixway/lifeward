@@ -42,6 +42,7 @@ data class ObservationRevision(
     val sources: List<BlockSnapshot>,
     val reason: String = "",
     val void: Boolean = false,
+    val recognition: RecognitionTrace? = null,
 )
 
 @Serializable
@@ -166,11 +167,19 @@ internal fun Workspace.record(
     draft: ObservationDraft, now: Long = System.currentTimeMillis(), historic: Boolean = false,
     repeatSource: Boolean = false, void: Boolean = false,
 ): Workspace {
+    val session = prepareSession(draft, now, historic, repeatSource, void) ?: return this
+    return copy(observations = observations.put(session))
+}
+
+internal fun Workspace.prepareSession(
+    draft: ObservationDraft, now: Long, historic: Boolean, repeatSource: Boolean, void: Boolean,
+    journal: JournalIndex? = null, trace: RecognitionTrace? = null,
+): ObservationSession? {
     val index = observations.index
     val committed = index.revisions[draft.operation]
     if (committed != null) {
         require(committed.caseId == draft.caseId && committed.id == (draft.editing ?: draft.operation))
-        return this
+        return null
     }
     require(draft.timeConfirmed) { "Підтвердьте або уточніть час" }
     val before = draft.editing?.let { index.byId.getValue(it) }
@@ -179,7 +188,7 @@ internal fun Workspace.record(
     if (before != null) require(before.caseId == draft.caseId && before.roots == draft.roots && before.series == draft.series)
     else require(historic || !draft.historical(catalog)) { "Змінилося визначення параметра" }
     val newSources = draft.sources.filterNot { it in before?.current?.sources.orEmpty() }
-    requireSources(draft.caseId, newSources)
+    requireSources(draft.caseId, newSources, journal)
     require(draft.sources.distinctBy { it.ref }.size == draft.sources.size)
     require(repeatSource || newSources.none { index.byBlock[it.ref].orEmpty().isNotEmpty() }) {
         "Джерело вже структуровано. Підтвердьте повторне використання."
@@ -187,14 +196,14 @@ internal fun Workspace.record(
     val versions = catalog.versions
     val revision = if (void) requireNotNull(before).current.copy(operation = draft.operation, savedAt = now,
         void = true, reason = draft.reason) else ObservationRevision(draft.operation, now, draft.context,
-        draft.values(versions, before), draft.sources, draft.reason)
+        draft.values(versions, before), draft.sources, draft.reason, recognition = trace)
     revision.validateValues(versions.fields(draft.roots), catalog.contexts, now)
     require(draft.series == null || draft.series !in index.byId || index.byId.getValue(draft.series).series == draft.series)
     val series = draft.series?.let { index.bySeries[it]?.firstOrNull() }
     require(series == null || (series.caseId == draft.caseId && series.roots == draft.roots))
     val session = if (before == null) ObservationSession(draft.operation, draft.caseId, draft.series,
         draft.roots, listOf(revision)) else before.copy(history = before.history + revision)
-    return copy(observations = observations.put(session))
+    return session
 }
 
 @Serializable
@@ -212,7 +221,8 @@ data class ObservationBook(val sessions: List<ObservationSession> = emptyList())
         return ObservationBook(sessions.map { session ->
             if (session.history.none { rev -> rev.sources.any { it.ref.entryId == entryId } }) session
             else session.copy(history = session.history.map { rev ->
-                rev.copy(sources = rev.sources.mapNotNull { if (it.ref.entryId == entryId) change(it) else it })
+                val sources = rev.sources.mapNotNull { if (it.ref.entryId == entryId) change(it) else it }
+                rev.copy(sources = sources, recognition = rev.recognition?.takeIf { sources.isNotEmpty() })
             })
         })
     }
@@ -268,6 +278,9 @@ internal fun Workspace.validateObservations() {
     val versions = catalog.versions
     val index = observations.index
     val journal = JournalIndex(this)
+    require(recognitionDecisions.all { (key, decision) ->
+        key.isNotBlank() && journal.entries[decision.entryId]?.caseId == decision.caseId
+    })
     val caseIds = cases.mapTo(hashSetOf()) { it.id }
     val ids = hashSetOf<String>()
     for (entry in journalEntries) entry.observationRevision?.let {
@@ -285,6 +298,10 @@ internal fun Workspace.validateObservations() {
             require(revision.operation.isNotBlank() && revision.savedAt >= 0)
             require(!revision.void || (i > 0 && i == s.history.lastIndex))
             revision.validateValues(fields, catalog.contexts, revision.savedAt)
+            revision.recognition?.let { trace ->
+                val source = revision.sources.single()
+                require(trace.start >= 0 && trace.end in (trace.start + 1)..source.content.length)
+            }
             for (value in revision.values) {
                 val key = value.root to value.version
                 val old = keys.put(key, value.id)

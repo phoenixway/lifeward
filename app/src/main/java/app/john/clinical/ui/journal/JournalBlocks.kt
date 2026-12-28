@@ -81,6 +81,9 @@ internal fun JournalBlocks(
             entry.snapshot(requireNotNull(actions.index.block(entry.caseId, BlockRef(entry.id, entry.blockIds[i]))))
         }
     }
+    if (operation == BlockOperation.RECOGNIZE) {
+        RecognitionPage(actions, listOf(entry), snapshots.mapTo(hashSetOf()) { it.ref.blockId }) { operation = null }
+    }
     if (operation == BlockOperation.CONTINUE) {
         ContinueMenu(snapshots, { operation = null }) {
             operation = null
@@ -157,7 +160,7 @@ internal fun JournalBlocks(
                                 DropdownMenuItem(text = { Text(op.title) }, onClick = {
                                     menu = false
                                     when (op) {
-                                        BlockOperation.CONTINUE, BlockOperation.USE, BlockOperation.LINK -> operation = op
+                                        BlockOperation.CONTINUE, BlockOperation.USE, BlockOperation.RECOGNIZE, BlockOperation.LINK -> operation = op
                                         BlockOperation.HISTORY -> actions.history(snapshots.single())
                                         BlockOperation.COPY, BlockOperation.COPY_SOURCE ->
                                             copy(entry.copyBlocks(orders, op == BlockOperation.COPY_SOURCE))

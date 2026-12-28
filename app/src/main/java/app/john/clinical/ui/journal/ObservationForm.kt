@@ -80,6 +80,7 @@ internal fun ObservationForm(
         }
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LearnRule(actions, draft)
             if (historic) FilterChip(allowHistoric, { allowHistoric = !allowHistoric },
                 label = { Text("Підтвердити введення за попередньою версією") })
             if (duplicate) FilterChip(allowRepeat, { allowRepeat = !allowRepeat },

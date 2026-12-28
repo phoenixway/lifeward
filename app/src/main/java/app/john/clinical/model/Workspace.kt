@@ -18,6 +18,7 @@ data class Workspace(
     val observations: ObservationBook = ObservationBook(),
     val domain: JournalDomain = JournalDomain(),
     val journalNetwork: JournalNetwork = JournalNetwork(),
+    val recognitionDecisions: Map<String, RecognitionDecision> = emptyMap(),
 ) {
     // One-save hint for local draft cleanup, excluded from both snapshot codecs.
     @kotlinx.serialization.Transient

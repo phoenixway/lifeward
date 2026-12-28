@@ -67,16 +67,22 @@ internal fun JournalScreen(
         val selectedEntries = visible.filter { it.id in selection }
         val activeIds = selectedEntries.mapTo(mutableSetOf(), JournalEntry::id)
         val selecting = activeIds.isNotEmpty()
+        var recognize by rememberSaveable(case.id) { mutableStateOf(false) }
+        if (recognize) RecognitionPage(openEntry, if (selecting) selectedEntries else visible,
+            choosePeriod = !selecting) { recognize = false }
         val leave = { if (selecting) selectedIds = arrayListOf() else back() }
         BackHandler(onBack = leave)
 
         Column(modifier) {
             EditorTopBar(if (selecting) "Вибрано · ${selectedEntries.size}" else "Журнал", leave) {
-                if (!selecting && (events.isNotEmpty() || readings.isNotEmpty())) {
+                if (selecting) TextButton(onClick = { recognize = true }) { Text("Розпізнати", color = Mint) }
+                if (!selecting && (visible.isNotEmpty() || events.isNotEmpty() || readings.isNotEmpty())) {
                     var menu by remember { mutableStateOf(false) }
                     Box {
-                        TextButton(onClick = { menu = true }) { Text("Події ▾", color = Mint) }
+                        TextButton(onClick = { menu = true }) { Text("Дії ▾", color = Mint) }
                         DropdownMenu(menu, { menu = false }) {
+                            if (visible.isNotEmpty()) DropdownMenuItem(text = { Text("Розпізнати спостереження…") },
+                                onClick = { menu = false; recognize = true })
                             if (events.isNotEmpty()) DropdownMenuItem(text = {
                                 Text(if (hideEvents) "Показати виконання" else "Сховати виконання")
                             }, onClick = { hideEvents = !hideEvents; menu = false })

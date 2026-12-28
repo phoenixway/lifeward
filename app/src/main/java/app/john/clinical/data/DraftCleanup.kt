@@ -17,6 +17,11 @@ internal data class DraftCleanup(
 ) {
     fun clean(key: String, value: String): String? {
         if (clear) return null
+        if (key.startsWith("recognition/")) {
+            if (removed.isEmpty()) return value
+            val edit = Json.decodeFromString(RecognitionEdit.serializer(), value)
+            return if (edit.entryId in removed) null else value
+        }
         if (key.startsWith("observations/")) {
             val draft = Json.decodeFromString(ObservationDraft.serializer(), value)
             val sources = draft.sources.mapNotNull {
