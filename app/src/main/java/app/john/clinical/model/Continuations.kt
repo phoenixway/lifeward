@@ -36,7 +36,7 @@ internal object Continuations {
     )
 
     fun recommended(types: List<String>): List<DomainUse> = when (types.distinct().singleOrNull()) {
-        "observation" -> listOf(DomainUse.MODEL, DomainUse.LINK_CHALLENGE, DomainUse.RESULT)
+        "observation" -> listOf(DomainUse.OBSERVE, DomainUse.MODEL, DomainUse.LINK_CHALLENGE, DomainUse.RESULT)
         "interpretation" -> listOf(DomainUse.MODEL, DomainUse.STRATEGY)
         "decision" -> listOf(DomainUse.ACTION, DomainUse.STRATEGY)
         "intention" -> listOf(DomainUse.ACTION)
@@ -65,6 +65,7 @@ internal data class ReplyContext(
 }
 
 internal enum class DomainUse(val label: String) {
+    OBSERVE("Зареєструвати спостереження"),
     CHALLENGE("Створити виклик"),
     ACTION("Створити захід на дошці"),
     LINK_CHALLENGE("Пов’язати з викликом"),

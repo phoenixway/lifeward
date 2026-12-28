@@ -71,3 +71,8 @@ dependencies {
     implementation("io.noties.markwon:ext-tasklist:$markwonVersion")
     testImplementation("junit:junit:4.13.2")
 }
+
+// Keep synthetic JVM measurements in the Android workflow log.
+tasks.withType<Test>().configureEach {
+    testLogging.showStandardStreams = true
+}

@@ -76,6 +76,17 @@ internal fun JournalEditorHost(
             if (pending != null) conflict = true
             else begin(JournalDraft.continuation(sources, choice, challenge?.id))
         },
+        observationReply = { session, choice ->
+            if (pending != null) conflict = true
+            else {
+                require(session.caseId == caseId)
+                val prefix = if (choice.output == JournalSyntax.plain) "" else choice.output.marker + " "
+                val entry = JournalEntry(UUID.randomUUID().toString(), caseId, System.currentTimeMillis(), "", prefix,
+                    syntaxVersion = JournalSyntax.CURRENT, observationRevision = session.current.operation)
+                val ids = entry.withBlockIds(null).blockIds.orEmpty()
+                begin(JournalDraft(entry, emptyMap(), ids, ReplyContext(emptyList(), ids.singleOrNull(), choice.output.id, false)))
+            }
+        },
         fromBoard = { action, event ->
             if (pending != null) conflict = true
             else begin(JournalDraft.fromBoard(caseId, action, event))
@@ -280,6 +291,16 @@ internal fun JournalEditorHost(
                     Text("$label · $boardTitle", Modifier.weight(1f).padding(start = 12.dp),
                         style = MaterialTheme.typography.bodySmall, maxLines = 2)
                     TextButton(onClick = { persist(draft.copy(execution = null, action = null)) }) { Text("Відв’язати") }
+                }
+            }
+            record.observationRevision?.let { revision ->
+                val session = data.observations.index.revisions[revision]
+                if (session != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(session.summary(data.catalog, session.history.single { it.operation == revision }),
+                        Modifier.weight(1f).padding(start = 10.dp), maxLines = 2)
+                    if (entry == null) TextButton(onClick = { update(record.copy(observationRevision = null)) }) {
+                        Text("Відв’язати")
+                    }
                 }
             }
             if (draft.reply != null) ReplyBar(draft, actions, { persist(it) })

@@ -42,6 +42,14 @@ internal fun JournalScreen(
         val events = remember(data, case.id) { openEntry.index.subjects.projected(case.id) }
         val projected = if (hideEvents || review || tag != null || (types.isNotEmpty() && "execution" !in types))
             emptyList() else events
+        var observe by rememberSaveable { mutableStateOf(false) }
+        var hideReadings by rememberSaveable { mutableStateOf(false) }
+        if (observe) ObservationHub(openEntry) { observe = false }
+        val readings = remember(data.observations, case.id) {
+            data.observations.index.projected[case.id].orEmpty().groupBy { it.series ?: it.id }.values.toList()
+        }
+        val shown = if (hideReadings || review || tag != null || (types.isNotEmpty() && "observation" !in types))
+            emptyList() else readings
         val filter = JournalFilter(types.toSet(), review, tag)
         val matches = remember(entries, filter) {
             entries.mapNotNull { entry -> filter.fragments(entry)?.let { entry.id to it } }.toMap()
@@ -57,8 +65,19 @@ internal fun JournalScreen(
 
         Column(modifier) {
             EditorTopBar(if (selecting) "Вибрано · ${selectedEntries.size}" else "Журнал", leave) {
-                if (!selecting && events.isNotEmpty()) TextButton(onClick = { hideEvents = !hideEvents }) {
-                    Text(if (hideEvents) "+ Виконання" else "Сховати виконання", color = Mint)
+                if (!selecting && (events.isNotEmpty() || readings.isNotEmpty())) {
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { menu = true }) { Text("Події ▾", color = Mint) }
+                        DropdownMenu(menu, { menu = false }) {
+                            if (events.isNotEmpty()) DropdownMenuItem(text = {
+                                Text(if (hideEvents) "Показати виконання" else "Сховати виконання")
+                            }, onClick = { hideEvents = !hideEvents; menu = false })
+                            if (readings.isNotEmpty()) DropdownMenuItem(text = {
+                                Text(if (hideReadings) "Показати спостереження" else "Сховати спостереження")
+                            }, onClick = { hideReadings = !hideReadings; menu = false })
+                        }
+                    }
                 }
                 if (selecting) {
                     CopyJournalButton("Копіювати вибрані записи у Markdown") {
@@ -77,7 +96,7 @@ internal fun JournalScreen(
                 tag = it.tag
             }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                if (visible.isEmpty() && projected.isEmpty()) {
+                if (visible.isEmpty() && projected.isEmpty() && shown.isEmpty()) {
                     item("empty-journal") {
                         Text(
                             if (filter.active) "Немає збігів" else "Поки що немає записів", Modifier.padding(vertical = 16.dp),
@@ -89,17 +108,18 @@ internal fun JournalScreen(
                     visible, data.journalTagIcons, data::journalChallengeTitle, openEntry,
                     fragments = matches,
                     copy = { copyMarkdown(data.exportJournalEntry(it)) },
-                    executions = projected, stickyDates = true,
+                    executions = projected, readings = shown, stickyDates = true,
                     selectedIds = activeIds,
                     toggleSelection = { id ->
                         selectedIds = ArrayList(if (id in activeIds) activeIds - id else activeIds + id)
                     },
                 )
             }
-            if (!selecting) {
+            if (!selecting) Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = { observe = true }, modifier = Modifier.weight(1f)) { Text("Спостереження") }
                 FilledTonalButton(
                     onClick = addEntry,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 8.dp),
                     shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,

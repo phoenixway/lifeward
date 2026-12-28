@@ -1,6 +1,7 @@
 package app.john.clinical.data
 
 import app.john.clinical.model.*
+import kotlinx.serialization.json.Json
 import com.google.gson.Gson
 
 internal val draftJson = Gson()
@@ -16,6 +17,18 @@ internal data class DraftCleanup(
 ) {
     fun clean(key: String, value: String): String? {
         if (clear) return null
+        if (key.startsWith("observations/")) {
+            val draft = Json.decodeFromString(ObservationDraft.serializer(), value)
+            val sources = draft.sources.mapNotNull {
+                when (it.ref.entryId) {
+                    retained -> it.copy(lost = LostBlock.ENTRY_DELETED)
+                    in removed -> null
+                    else -> it
+                }
+            }
+            if (sources == draft.sources) return value
+            return Json.encodeToString(ObservationDraft.serializer(), draft.copy(sources = sources, timeConfirmed = false))
+        }
         if (key.startsWith("document/")) {
             val draft = draftJson.fromJson(value, DocumentDraft::class.java)
             if (draft.owner?.id in challenges) return null

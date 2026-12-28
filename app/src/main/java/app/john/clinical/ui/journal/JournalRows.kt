@@ -38,6 +38,7 @@ internal fun LazyListScope.journalRows(
     open: JournalActions,
     copy: (JournalEntry) -> Unit,
     executions: List<Execution> = emptyList(),
+    readings: List<List<ObservationSession>> = emptyList(),
     stickyDates: Boolean = false,
     fragments: Map<String, List<Int>> = emptyMap(),
     selectedIds: Set<String> = emptySet(),
@@ -46,7 +47,8 @@ internal fun LazyListScope.journalRows(
     val zone = ZoneId.systemDefault()
     val currentYear = LocalDate.now(zone).year
     val timeline = (entries.map { JournalMoment(it.occurredAt, entry = it) } +
-        executions.map { JournalMoment(it.timestamp, event = it) }).sortedByDescending { it.time }
+        executions.map { JournalMoment(it.timestamp, event = it) } +
+        readings.map { JournalMoment(it.first().timestamp, readings = it) }).sortedByDescending { it.time }
     val groups = timeline.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
     groups.forEach { (date, dayEntries) ->
         val dateKey = "journal-date-$date"
@@ -70,6 +72,10 @@ internal fun LazyListScope.journalRows(
             )
         }
         for (moment in dayEntries) {
+            if (moment.readings.isNotEmpty()) {
+                item("measurement-" + moment.readings.first().id) { ObservationRow(open, moment.readings) }
+                continue
+            }
             val event = moment.event
             if (event != null) {
                 item("execution-${event.id}") {
@@ -206,6 +212,20 @@ private fun JournalRow(
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
             )
         }
+        if (!selecting) {
+            StructuredIndicator(actions, actions.observationIndex.byEntry[entry.id].orEmpty())
+            entry.observationRevision?.let { revision ->
+                actions.observationIndex.revisions[revision]?.let { session ->
+                    var details by remember { mutableStateOf(false) }
+                    val quote = session.history.single { it.operation == revision }
+                    TextButton(onClick = { details = true }) {
+                        val label = if (quote == session.current) "Спостереження" else "Попередня версія"
+                        Text(label + " · " + session.summary(actions.index.data.catalog, quote), maxLines = 2)
+                    }
+                    if (details) ObservationHub(actions, initial = session.id) { details = false }
+                }
+            }
+        }
         if (!selecting) SubjectLinks(actions, actions.index.subjects.byEntry[entry.id].orEmpty().filter {
             expanded || fragments.isEmpty() || actions.index.block(entry.caseId, it.quote.ref)?.order in fragments
         })
@@ -236,10 +256,10 @@ internal fun DeleteJournalDialog(dismiss: () -> Unit, delete: (Boolean) -> Unit)
     AlertDialog(onDismissRequest = dismiss, title = { Text("Видалити запис?") },
         text = {
             Column {
-                Text("Запис і його чернетку буде видалено. За замовчуванням також видаляються його зв’язки й цитати у відповідях.")
+                Text("Запис і його чернетку буде видалено. За замовчуванням також видаляються його зв’язки й цитати у відповідях та спостереженнях. Структуровані значення залишаться в історії кейсу.")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(keep, { keep = it })
-                    Text("Зберегти історичні цитати в інших записах і чернетці відповіді")
+                    Text("Зберегти історичні цитати в інших записах, спостереженнях і чернетках")
                 }
             }
         }, confirmButton = {
@@ -284,4 +304,5 @@ private fun EntryLinks(entry: JournalEntry, actions: JournalActions, fragments: 
     }
 }
 
-private data class JournalMoment(val time: Long, val entry: JournalEntry? = null, val event: Execution? = null)
+private data class JournalMoment(val time: Long, val entry: JournalEntry? = null, val event: Execution? = null,
+    val readings: List<ObservationSession> = emptyList())

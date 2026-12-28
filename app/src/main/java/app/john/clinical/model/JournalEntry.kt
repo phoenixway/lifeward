@@ -17,6 +17,7 @@ data class JournalEntry(
     val reviewEntry: Boolean = false,
     val reviewBlocks: List<String>? = null,
     val reviewMoved: Boolean = false,
+    val observationRevision: String? = null,
 )
 
 fun Workspace.caseJournal(caseId: String): List<JournalEntry> =
@@ -34,6 +35,7 @@ fun Workspace.saveJournalEntry(
 ): Workspace {
     if (entry.markdown.isBlank() || cases.none { it.id == entry.caseId }) return this
     val index = journalEntries.indexOfFirst { it.id == entry.id }
+    entry.observationRevision?.let { require(observations.index.revisions[it]?.caseId == entry.caseId) }
     val saved = entry.copy(title = entry.title.trim())
     if (index == -1) {
         if (entry.challengeId != null && challenges.none { it.id == entry.challengeId && it.caseId == entry.caseId }) {
@@ -52,7 +54,12 @@ fun Workspace.saveJournalEntry(
         else edited.copy(blockIds = explicitIds).also { it.savedBlocks() }
         this[index] = identified.keepReview(markForReview)
     }
-    return copy(journalEntries = updated, domain = domain.edited(current, updated[index]),
+    val ids = updated[index].blockIds.orEmpty().toSet()
+    val lost = if ((ids - current.blockIds.orEmpty().toSet()).isEmpty()) LostBlock.DELETED else LostBlock.AMBIGUOUS
+    val book = if (current.blockIds == updated[index].blockIds) observations else observations.remap(current.id) {
+        if (it.lost == null && it.ref.blockId !in ids) it.copy(lost = lost) else it
+    }
+    return copy(observations = book, journalEntries = updated, domain = domain.edited(current, updated[index]),
         journalNetwork = journalNetwork.edited(current, updated[index]))
 }
 
@@ -68,7 +75,8 @@ fun Workspace.deleteJournalEntry(caseId: String, id: String, keepQuotes: Boolean
         (!keepQuotes && (link.source in removed || link.target in removed)) ||
             (from.lost == LostBlock.ENTRY_DELETED && to.lost == LostBlock.ENTRY_DELETED)
     }
-    return copy(domain = domain.removeEntry(id, keepQuotes),
+    val book = observations.remap(id) { if (keepQuotes) it.copy(lost = LostBlock.ENTRY_DELETED) else null }
+    return copy(observations = book, domain = domain.removeEntry(id, keepQuotes),
         journalEntries = journalEntries.filterNot { it.id == id }, journalNetwork = network.retain(remaining)).also {
         if (keepQuotes) it.keepDeletedQuotes = id
     }

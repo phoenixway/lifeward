@@ -1,6 +1,6 @@
 package app.john.clinical.data
 
-import app.john.clinical.model.Workspace
+import app.john.clinical.model.*
 import app.john.clinical.model.JournalIndex
 import app.john.clinical.model.validateBlocks
 
@@ -38,6 +38,10 @@ private class ClinicalStore(context: Context) : SQLiteOpenHelper(context, "clini
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
         db.execSQL("CREATE TABLE IF NOT EXISTS draft_cleanup (payload TEXT NOT NULL)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS observation_parts (
+            session TEXT NOT NULL, position INTEGER NOT NULL, part INTEGER NOT NULL, payload BLOB NOT NULL,
+            PRIMARY KEY(session, part))""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS observation_order ON observation_parts(position, part)")
         finishCleanup(db)
     }
 
@@ -67,7 +71,31 @@ private class ClinicalStore(context: Context) : SQLiteOpenHelper(context, "clini
 
     fun load(): Workspace {
         finishCleanup(writableDatabase)
-        return readSnapshot()
+        val base = readSnapshot()
+        val sessions = mutableListOf<ObservationSession>()
+        readableDatabase.rawQuery("SELECT session, position, part, payload FROM observation_parts ORDER BY position, part",
+            null).use { cursor ->
+            val bytes = ByteArrayOutputStream()
+            var session: String? = null
+            var part = 0
+            fun flush() {
+                if (session == null) return
+                val row = ObservationStorage.decode(bytes.toByteArray())
+                require(row.id == session)
+                sessions += row
+                bytes.reset()
+                part = 0
+            }
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                if (id != session) flush()
+                session = id
+                require(cursor.getInt(1) == sessions.size && cursor.getInt(2) == part++)
+                bytes.write(cursor.getBlob(3))
+            }
+            flush()
+        }
+        return base.copy(observations = ObservationBook(sessions)).also { it.validateObservations() }
     }
 
     private fun readSnapshot(): Workspace = readableDatabase.query(
@@ -81,22 +109,45 @@ private class ClinicalStore(context: Context) : SQLiteOpenHelper(context, "clini
         WorkspaceCodec.decode(snapshot.toString(Charsets.UTF_8.name()))
     }
 
+    private fun writeParts(db: SQLiteDatabase, table: String, bytes: ByteArray, extra: ContentValues.() -> Unit) {
+        val size = 64 * 1024
+        for ((part, start) in bytes.indices.step(size).withIndex()) {
+            val values = ContentValues().apply(extra)
+            values.put("part", part)
+            values.put("payload", bytes.copyOfRange(start, minOf(start + size, bytes.size)))
+            db.insertOrThrow(table, null, values)
+        }
+    }
+
     fun save(workspace: Workspace, before: Workspace? = null) {
         val cleanup = DraftCleanup.between(before, workspace)
-        val snapshot = WorkspaceCodec.encode(workspace).toByteArray(Charsets.UTF_8)
+        val core = workspace.copy(observations = ObservationBook())
+        val snapshot = if (before?.copy(observations = ObservationBook()) == core) null
+            else WorkspaceCodec.encode(core).toByteArray(Charsets.UTF_8)
+        // Build query indexes once on the persistence dispatcher, before publishing the new state.
+        workspace.observations.index
         val db = writableDatabase
         finishCleanup(db)
         db.beginTransaction()
         try {
-            db.delete("workspace", null, null)
-            // Bound the row size so Android's CursorWindow can read long cases.
-            val partSize = 64 * 1024
-            for ((part, start) in snapshot.indices.step(partSize).withIndex()) {
-                val values = ContentValues().apply {
-                    put("part", part)
-                    put("payload", snapshot.copyOfRange(start, minOf(start + partSize, snapshot.size)))
+            if (snapshot != null) {
+                db.delete("workspace", null, null)
+                writeParts(db, "workspace", snapshot) {}
+            }
+            if (before == null) db.delete("observation_parts", null, null)
+            val old = before?.observations
+            if (old !== workspace.observations) {
+                val next = workspace.observations
+                old?.sessions?.forEach {
+                    if (it.id !in next.index.byId) db.delete("observation_parts", "session=?", arrayOf(it.id))
                 }
-                db.insertOrThrow("workspace", null, values)
+                ObservationStorage.changed(old, next) { position, session ->
+                    db.delete("observation_parts", "session=?", arrayOf(session.id))
+                    writeParts(db, "observation_parts", ObservationStorage.encode(session)) {
+                        put("session", session.id)
+                        put("position", position)
+                    }
+                }
             }
             if (cleanup != null) {
                 db.execSQL("INSERT INTO draft_cleanup VALUES (?)", arrayOf(draftJson.toJson(cleanup)))

@@ -144,7 +144,7 @@ class JournalOperationsTest {
 
     @Test
     fun previousV2FilesDefaultToNoFlags() {
-        val old = export(saved).replace("\"version\":5", "\"version\":2")
+        val old = export(saved).replace("\"version\":6", "\"version\":2")
             .replace(",\"reviewEntry\":false,\"reviewBlocks\":null,\"reviewMoved\":false", "")
         assertFalse(old.contains("reviewBlocks"))
         assertEquals(saved, WorkspaceBackup.read(old.byteInputStream()))

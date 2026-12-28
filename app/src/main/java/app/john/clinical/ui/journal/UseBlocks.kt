@@ -60,6 +60,10 @@ internal fun UseBlocks(actions: JournalActions, sources: List<BlockSnapshot>, cl
             }, confirmButton = { TextButton(onClick = close) { Text("Скасувати") } })
         return
     }
+    if (op == DomainUse.OBSERVE) {
+        ObservationHub(actions, sources, close = close)
+        return
+    }
     if (op == DomainUse.CHALLENGE) {
         var title by rememberSaveable { mutableStateOf(sources.singleOrNull()?.content?.trim()
             ?.takeIf { it.length <= 100 && '\n' !in it && '\r' !in it }.orEmpty()) }

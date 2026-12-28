@@ -14,6 +14,8 @@ data class Workspace(
     @Required val notes: List<MarkdownNote> = emptyList(),
     @Required val journalTagIcons: Map<String, String> = emptyMap(),
     @Required val journalEntries: List<JournalEntry> = emptyList(),
+    val catalog: ParameterCatalog = ParameterCatalog(),
+    val observations: ObservationBook = ObservationBook(),
     val domain: JournalDomain = JournalDomain(),
     val journalNetwork: JournalNetwork = JournalNetwork(),
 ) {

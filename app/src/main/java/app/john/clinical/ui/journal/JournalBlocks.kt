@@ -31,6 +31,7 @@ internal class JournalActions(
     val jump: (BlockSnapshot) -> Unit,
     val history: (BlockSnapshot) -> Unit,
     val reply: (List<BlockSnapshot>, Continuation) -> Unit,
+    val observationReply: (ObservationSession, Continuation) -> Unit,
     val fromBoard: (ClinicalAction?, Execution?) -> Unit,
     val resume: (() -> Unit)?,
     val delete: (JournalEntry, Boolean) -> Unit,
@@ -129,6 +130,7 @@ internal fun JournalBlocks(
                         }
                         if (block.content.isNotEmpty()) Text(block.content, style = MaterialTheme.typography.bodyMedium)
                         entry.blockIds?.getOrNull(index)?.let { id ->
+                            StructuredIndicator(actions, actions.observationIndex.byBlock[BlockRef(entry.id, id)].orEmpty())
                             SubjectLinks(actions, actions.index.subjects.byBlock[BlockRef(entry.id, id)].orEmpty())
                             val links = actions.index.adjacent[BlockRef(entry.id, id)].orEmpty()
                             if (links.isNotEmpty()) TextButton(onClick = { actions.history(links.first().here) }) {

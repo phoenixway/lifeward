@@ -17,11 +17,11 @@ import app.john.clinical.model.*
 
 @Composable
 internal fun ContinueMenu(
-    sources: List<BlockSnapshot>, close: () -> Unit, start: (Continuation) -> Unit,
+    sources: List<BlockSnapshot>, close: () -> Unit, types: List<String> = sources.map { it.type }, start: (Continuation) -> Unit,
 ) {
     var all by remember { mutableStateOf(false) }
     val options = if (all) JournalSyntax.tools.map { Continuation(it.label, it, Relation.RELATED) }
-        else Continuations.forTypes(sources.map { it.type })
+        else Continuations.forTypes(types)
     AlertDialog(onDismissRequest = close, title = { Text("Продовжити") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -45,6 +45,7 @@ internal fun ReplyBar(draft: JournalDraft, actions: JournalActions, update: (Jou
     val changed = sources.any { actions.index.state(actions.caseId, it.snapshot) != QuoteState.CURRENT }
     val title = when {
         order == null && draft.explicitIds.orEmpty().isNotEmpty() -> "Виберіть блок відповіді"
+        first == null && draft.entry.observationRevision != null -> "Додаткові джерела"
         first == null && (draft.action != null || draft.execution != null) -> "Блок · ${(order ?: 0) + 1} · Джерела"
         first == null -> "Додати джерело"
         changed -> "Джерело змінилося · Перевірити"

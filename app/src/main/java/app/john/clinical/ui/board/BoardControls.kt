@@ -41,6 +41,7 @@ internal fun CaseTopBar(
     openJournal: () -> Unit,
     openSituation: () -> Unit,
     addEntry: () -> Unit,
+    observe: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -58,6 +59,10 @@ internal fun CaseTopBar(
         Box {
             IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Дії кейсу", tint = Mint) }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text("Спостереження та набори") }, onClick = {
+                    menuOpen = false
+                    observe()
+                })
                 DropdownMenuItem(text = { Text("Редагувати кейс") }, onClick = {
                     menuOpen = false
                     edit()

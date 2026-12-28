@@ -99,13 +99,15 @@ internal fun WorkspaceScreen(
                         if (situation != null && situation.id == active.id) {
                             DocumentEditor(journal, active.modelSubject(), emptyList()) { situationId = null }
                         }
+                        var observe by rememberSaveable { mutableStateOf(false) }
+                        if (observe) ObservationHub(journal) { observe = false }
                         BoardScreen(
                             workspace, active, change, open = { challengeId = it.id },
                             close = showCases, edit = { caseDialog = active.id }, export = { export(active) },
                             openNotes = { openNotes(active) },
                             openSituation = { situationId = active.id },
                             openJournal = { journalCaseId = active.id },
-                            addEntry = addEntry, modifier = page,
+                            addEntry = addEntry, observe = { observe = true }, modifier = page,
                         )
                     }
                 }
