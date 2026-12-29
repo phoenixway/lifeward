@@ -44,6 +44,7 @@ internal fun ObservationHub(
     var multiple by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var configuring by rememberSaveable { mutableStateOf(false) }
+    var trends by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(linked != null) }
     var detail by rememberSaveable { mutableStateOf(initial) }
     var conflict by remember { mutableStateOf(false) }
@@ -85,8 +86,10 @@ internal fun ObservationHub(
         history -> ObservationHistory(actions, linked, { if (linked == null) history = false else close() }) { detail = it }
         else -> JournalPage("$patient · Спостереження", close) {
             SourceList(actions, sources)
+            if (trends) TrendsPage(actions) { trends = false }
             if (pending != null) TextButton(onClick = { form = true }) { Text("Продовжити чернетку · " + draft!!.context.timeLabel()) }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
+                if (sources.isEmpty()) TextButton(onClick = { trends = true }) { Text("Динаміка") }
                 FilterChip(multiple, { multiple = !multiple; selected = arrayListOf() }, label = { Text("Кілька") })
                 TextButton(onClick = { configuring = true }) { Text("Словник і набори") }
                 TextButton(onClick = { history = true }) { Text("Історія й інтервали") }

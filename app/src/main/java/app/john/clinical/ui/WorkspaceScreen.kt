@@ -100,6 +100,8 @@ internal fun WorkspaceScreen(
                             DocumentEditor(journal, active.modelSubject(), emptyList()) { situationId = null }
                         }
                         var observe by rememberSaveable { mutableStateOf(false) }
+                        var trends by rememberSaveable { mutableStateOf(false) }
+                        if (trends) TrendsPage(journal) { trends = false }
                         if (observe) ObservationHub(journal) { observe = false }
                         BoardScreen(
                             workspace, active, change, open = { challengeId = it.id },
@@ -107,7 +109,7 @@ internal fun WorkspaceScreen(
                             openNotes = { openNotes(active) },
                             openSituation = { situationId = active.id },
                             openJournal = { journalCaseId = active.id },
-                            addEntry = addEntry, observe = { observe = true }, modifier = page,
+                            addEntry = addEntry, observe = { observe = true }, trends = { trends = true }, modifier = page,
                         )
                     }
                 }
