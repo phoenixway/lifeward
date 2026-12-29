@@ -3,7 +3,7 @@ package app.john.clinical.model
 internal data class Continuation(val title: String, val output: JournalType, val relation: Relation)
 
 internal object Continuations {
-    fun type(id: String) = JournalSyntax.typesV1.first { it.id == id }
+    fun type(id: String) = JournalSyntax.typesV2.first { it.id == id }
     private fun option(title: String, output: String, relation: Relation = Relation.BASIS) =
         Continuation(title, type(output), relation)
 
@@ -16,6 +16,7 @@ internal object Continuations {
     private val expect = option("Визначити очікування", "expectation")
     private val common = listOf(reply, interpret, question, decision)
     private val suggestions = mapOf(
+        JournalSyntax.TEXT_OBSERVATION to listOf(interpret, hypothesis, question, option("Запланувати перевірку", "intention"), decision),
         "observation" to listOf(interpret, hypothesis, question, decision),
         "interpretation" to listOf(conclude, hypothesis, decision, question),
         "hypothesis" to listOf(
@@ -30,13 +31,13 @@ internal object Continuations {
         "intention" to listOf(option("Записати виконання в журналі", "execution", Relation.EXECUTION), expect,
             option("Переглянути захід", "intention", Relation.REVISES)),
         "execution" to listOf(option("Зафіксувати результат", "outcome", Relation.OUTCOME), expect,
-            option("Додати спостереження", "observation", Relation.RELATED)),
+            option("Додати спостереження", JournalSyntax.TEXT_OBSERVATION, Relation.RELATED)),
         "outcome" to listOf(interpret, option("Порівняти з очікуванням", "reflection"), conclude, decision),
         "reflection" to listOf(option("Узагальнити", "interpretation"), question, conclude, decision),
     )
 
     fun recommended(types: List<String>): List<DomainUse> = when (types.distinct().singleOrNull()) {
-        "observation" -> listOf(DomainUse.OBSERVE, DomainUse.MODEL, DomainUse.LINK_CHALLENGE, DomainUse.RESULT)
+        "observation", JournalSyntax.TEXT_OBSERVATION -> listOf(DomainUse.OBSERVE, DomainUse.MODEL, DomainUse.LINK_CHALLENGE, DomainUse.RESULT)
         "interpretation" -> listOf(DomainUse.MODEL, DomainUse.STRATEGY)
         "decision" -> listOf(DomainUse.ACTION, DomainUse.STRATEGY)
         "intention" -> listOf(DomainUse.ACTION)

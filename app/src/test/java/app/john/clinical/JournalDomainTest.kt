@@ -24,7 +24,7 @@ class JournalDomainTest {
 
         Захід:
         Повторно оцінити стан.
-    """.trimIndent(), tags = listOf("огляд"), syntaxVersion = JournalSyntax.CURRENT)
+    """.trimIndent(), tags = listOf("огляд"), syntaxVersion = 1)
     private val data = Workspace(cases = listOf(patient), challenges = listOf(owner), activeCaseId = patient.id)
         .saveJournalEntry(entry)
     private val saved = data.journalEntries.single()
@@ -190,12 +190,12 @@ class JournalDomainTest {
         val legacy = data.addAction(owner.id, "Старий")
         val done = legacy.editAction(legacy.actions.single().id) { it.copy(done = true) }
             .connect(listOf(LinkRequest(sources[1], sources.first(), Relation.INTERPRETS)))
-        val v4 = export(done).replace("\"version\":10", "\"version\":4")
+        val v4 = export(done).replace("\"version\":11", "\"version\":4")
             .replace("\"domain\":{\"materials\":[],\"executions\":[],\"versions\":[],\"reviews\":[],\"effects\":[]},", "")
         assertFalse("\"domain\"" in v4)
         assertEquals(done, WorkspaceBackup.read(v4.byteInputStream()))
         assertTrue(done.domain.executions.isEmpty())
-        reject { WorkspaceBackup.read(export(plan).replace("\"version\":10", "\"version\":4").byteInputStream()) }
+        reject { WorkspaceBackup.read(export(plan).replace("\"version\":11", "\"version\":4").byteInputStream()) }
     }
 
     @Test fun failureCannotPublishPartialOperation() {

@@ -26,7 +26,7 @@ class JournalParserTest {
     @Test
     fun fullAndShortFormsAreEquivalentAndEndAtTheLineBreak() {
         for (marker in listOf("f", "F", "ф", "Факт", "ФАКТ", "Факти", "Спостереження", "Дано")) {
-            val (block, plain) = parseJournal("$marker:ЧСС 150\nдалі")
+            val (block, plain) = parseJournal("$marker:ЧСС 150\nдалі",1)
             assertEquals("observation", block.type.id)
             assertEquals(JournalSyntaxKind.SINGLE, block.kind)
             assertEquals("ЧСС 150", block.content)
@@ -39,7 +39,7 @@ class JournalParserTest {
     fun registryResolvesEveryAliasAndRejectsCollisions() {
         assertEquals(14, JournalSyntax.typesV1.size)
         for (type in JournalSyntax.typesV1) {
-            for (alias in type.aliases) assertEquals(listOf(type.id), types("${alias.uppercase()}: текст"))
+            for (alias in type.aliases) assertEquals(listOf(type.id), parseJournal("${alias.uppercase()}: текст",1).map { it.type.id })
         }
         for (apostrophe in listOf("'", "ʼ", "’")) assertEquals(listOf("reminder"), types("Пам${apostrophe}ятка: текст"))
         val conflict = JournalSyntax.plain.copy(id = "other", aliases = listOf("ПАМ’ЯТКА"))

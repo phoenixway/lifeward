@@ -165,18 +165,42 @@ private fun ObservationHistory(actions: JournalActions, linked: List<Observation
         val allowed = linked?.mapTo(hashSetOf()) { it.id }
         base.filter { allowed == null || it.id in allowed }
     }
+    val data = actions.index.data
+    val notes by produceState<List<BlockSnapshot>>(emptyList(),data,case,linked) {
+        value = if (linked != null) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            data.textObservations(case)
+        }
+    }
+    var onlyText by rememberSaveable { mutableStateOf(false) }
+    val text = if (active || filter != null) emptyList() else notes
+    val merged = remember(visible,text,onlyText) { mergeReadings(if (onlyText) emptyList() else visible,text) }
     JournalPage(actions.index.subjects.cases.getValue(case).patient + " · Історія", close) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
+            if (linked == null) FilterChip(onlyText, {
+                onlyText = !onlyText
+                active = false
+                filter = null
+            },label = { Text("Текстові · " + notes.size) })
             ObservationMenu(catalog.latest[filter]?.name ?: "Усі параметри",
                 listOf(null) + catalog.latest.values, { it?.name ?: "Усі параметри" }) {
                 filter = it?.id
+                onlyText = false
                 active = false
             }
-            FilterChip(active, { active = !active; filter = null }, label = { Text("Без завершення") })
+            FilterChip(active, { active = !active; filter = null; onlyText = false }, label = { Text("Без завершення") })
         }
         LazyColumn {
-            items(visible, key = { it.id }) { session ->
-                ObservationSummary(actions, session, { choose(session.id) })
+            items(merged, key = { row -> when (row) {
+                is ReadingRow.Session -> "s/" + row.session.id
+                is ReadingRow.Note -> "n/" + row.quote.ref
+            } }) { row ->
+                when (row) {
+                    is ReadingRow.Session -> ObservationSummary(actions,row.session,{ choose(row.session.id) })
+                    is ReadingRow.Note -> Column(Modifier.fillMaxWidth().clickable { actions.jump(row.quote) }.padding(12.dp)) {
+                        Text("Текст · час запису " + formatDate(row.at),style = MaterialTheme.typography.labelMedium)
+                        Text(row.quote.content)
+                    }
+                }
                 HorizontalDivider()
             }
         }
@@ -285,7 +309,7 @@ private fun ObservationDetails(actions: JournalActions, session: ObservationSess
                 SourceList(actions, revision.sources)
             }
         }
-        if (continuation) ContinueMenu(emptyList(), { continuation = false }, listOf("observation")) {
+        if (continuation) ContinueMenu(emptyList(), { continuation = false }, listOf(JournalSyntax.TEXT_OBSERVATION)) {
             close()
             actions.observationReply(session, it)
         }

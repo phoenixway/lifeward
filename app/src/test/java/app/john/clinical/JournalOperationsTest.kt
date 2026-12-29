@@ -17,7 +17,7 @@ class JournalOperationsTest {
 
     private fun changeType(base: JournalEntry, orders: Set<Int>, type: JournalType): JournalDraft {
         val draft = JournalDraft(base.forEditing(), emptyMap())
-        val edit = requireNotNull(JournalEditing(base.markdown).retype(orders, type, 0))
+        val edit = requireNotNull(JournalEditing(base.markdown, base.syntaxVersion).retype(orders, type, 0))
         return JournalDraft.decode(draft.apply(edit, base).encode())
     }
 
@@ -144,7 +144,7 @@ class JournalOperationsTest {
 
     @Test
     fun previousV2FilesDefaultToNoFlags() {
-        val old = export(saved).replace("\"version\":10", "\"version\":2")
+        val old = export(saved).replace("\"version\":11", "\"version\":2")
             .replace(",\"reviewEntry\":false,\"reviewBlocks\":null,\"reviewMoved\":false", "")
         assertFalse(old.contains("reviewBlocks"))
         assertEquals(saved, WorkspaceBackup.read(old.byteInputStream()))

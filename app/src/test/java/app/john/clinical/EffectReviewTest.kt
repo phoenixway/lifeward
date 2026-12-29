@@ -84,13 +84,13 @@ class EffectReviewTest {
     }
 
     @Test fun oldAndNewFormats() {
-        val old = export(base).replace("\"version\":10","\"version\":7").replace(",\"effects\":[]","")
+        val old = export(base).replace("\"version\":11","\"version\":7").replace(",\"effects\":[]","")
         assertFalse("\"effects\"" in old)
         assertEquals(base,WorkspaceBackup.read(old.byteInputStream()))
         val payload = WorkspaceCodec.encode(base).replace(",\"effects\":[]","")
         assertEquals(base,WorkspaceCodec.decode(payload))
         val encoded = export(assessed)
-        reject { WorkspaceBackup.read(encoded.replace("\"version\":10","\"version\":7").byteInputStream()) }
+        reject { WorkspaceBackup.read(encoded.replace("\"version\":11","\"version\":7").byteInputStream()) }
         assertEquals(assessed, WorkspaceBackup.read(encoded.byteInputStream()))
         val snapshot = assessed.copy(observations=ObservationBook())
         val restored = WorkspaceCodec.decode(WorkspaceCodec.encode(snapshot)).copy(observations=assessed.observations)

@@ -83,7 +83,7 @@ internal enum class BlockOperation(val title: String, val multiple: Boolean = tr
             HISTORY -> entry.blockIds != null
             MARK -> markedCount < selected.size
             UNMARK -> markedCount > 0
-            CHANGE -> entry.syntaxVersion == JournalSyntax.CURRENT && selected.none { it.fenced }
+            CHANGE -> entry.syntaxVersion != JournalSyntax.LEGACY && selected.none { it.fenced }
             PLAIN -> selected.any { it.type != JournalSyntax.plain }
             else -> true
         }

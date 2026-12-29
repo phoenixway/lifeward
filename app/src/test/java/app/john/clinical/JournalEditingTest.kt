@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JournalEditingTest {
-    private val registry = JournalSyntax.registry(1)!!
+    private val registry = JournalSyntax.registry(JournalSyntax.CURRENT)!!
     private val fact = registry["ф"]!!
     private val decision = registry["d"]!!
     private val plain = JournalSyntax.plain

@@ -310,7 +310,7 @@ internal fun Workspace.validateObservations() {
             }
             require(revision.sources.distinctBy { it.ref }.size == revision.sources.size)
             for (q in revision.sources) {
-                require(q.content.isNotBlank() && JournalSyntax.typesV1.any { it.id == q.type })
+                require(q.content.isNotBlank() && JournalSyntax.typesV2.any { it.id == q.type })
                 require(when (journal.state(s.caseId, q)) {
                     QuoteState.INVALID -> false
                     QuoteState.MISSING -> q.lost == LostBlock.DELETED

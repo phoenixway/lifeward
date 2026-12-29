@@ -27,13 +27,13 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun RowScope.SemanticTools(
-    text: String, cursor: Int, apply: (JournalType, BlockInput) -> Unit,
+    text: String, cursor: Int, version: Int, apply: (JournalType, BlockInput) -> Unit,
 ) {
     var newBlock by rememberSaveable { mutableStateOf(false) }
-    val active by produceState<JournalType?>(null, text, cursor) {
+    val active by produceState<JournalType?>(null, text, cursor, version) {
         delay(120)
         value = withContext(Dispatchers.Default) {
-            val editing = JournalEditing(text)
+            val editing = JournalEditing(text, version)
             editing.active(cursor)?.let { editing.blocks[it].type } ?: JournalSyntax.plain
         }
     }
@@ -45,10 +45,10 @@ internal fun RowScope.SemanticTools(
             style = if (newBlock) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleLarge)
     }
     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-        for (type in JournalSyntax.tools) {
+        for (type in JournalSyntax.toolsFor(version)) {
             val current = !newBlock && active == type
             val mode = if (newBlock) BlockInput.NEW else BlockInput.APPLY
-            val label = if (type.quick && type.label.length > 6) type.label.take(3) + "." else type.label
+            val label = if (type.id == JournalSyntax.TEXT_OBSERVATION) "Спост." else if (type.quick && type.label.length > 6) type.label.take(3) + "." else type.label
             Box(Modifier.height(48.dp).widthIn(min = 48.dp)
                 .background(if (current) Mint else Color.Transparent)
                 .combinedClickable(

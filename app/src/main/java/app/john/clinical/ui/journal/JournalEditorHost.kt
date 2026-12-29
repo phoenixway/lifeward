@@ -302,12 +302,14 @@ internal fun JournalEditorHost(
                     Icon(Icons.Default.Check, "Зберегти", tint = if (changed && canSave) Mint else Mint.copy(alpha = 0.45f))
                 }
             }
+            if (record.syntaxVersion == 1) Text("Синтаксис 1 · «Спостереження» тут означає «Факт». Для окремого типу створіть новий запис.",
+                Modifier.padding(horizontal = 12.dp),style = MaterialTheme.typography.labelSmall)
             val boardTitle = draft.execution?.title ?: draft.action?.title
             if (boardTitle != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val label = when {
                         stale -> "Джерело змінилось"
-                        draft.execution != null -> "Результат · потрібен блок «Результат» або «Факт»"
+                        draft.execution != null -> "Результат · «Результат», «Факт» або «Спостереження»"
                         else -> "Захід"
                     }
                     Text("$label · $boardTitle", Modifier.weight(1f).padding(start = 12.dp),

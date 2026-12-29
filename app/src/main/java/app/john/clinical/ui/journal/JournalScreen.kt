@@ -54,7 +54,7 @@ internal fun JournalScreen(
         val readings = remember(data.observations, case.id) {
             data.observations.index.projected[case.id].orEmpty()
         }
-        val shown = if (query.isNotBlank() || hideReadings || review || tag != null || (types.isNotEmpty() && "observation" !in types))
+        val shown = if (query.isNotBlank() || hideReadings || review || tag != null || (types.isNotEmpty() && JournalSyntax.TEXT_OBSERVATION !in types))
             emptyList() else readings
         val filter = JournalFilter(types.toSet(), review, tag)
         val matches = remember(entries, filter, query) {

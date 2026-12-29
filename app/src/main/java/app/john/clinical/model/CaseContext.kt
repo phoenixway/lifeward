@@ -60,6 +60,9 @@ internal fun Workspace.caseContext(caseId: String): CaseContext {
         if (e.blockIds == null) continue
         for (b in e.savedBlocks()) {
             val block = b.block
+            unstructuredObservation(e,b)?.let { q ->
+                readings.add(ContextRow(q.occurredAt,"Текстове спостереження · час запису",q.content))
+            }
             if (block.fenced || block.type.id !in listOf("decision", "question")) continue
             val q = e.snapshot(b)
             val links = index.adjacent[q.ref].orEmpty().filter { it.here == q && it.other.caseId == caseId }

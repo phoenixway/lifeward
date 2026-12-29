@@ -32,7 +32,8 @@ internal class JournalRegistry(types: List<JournalType>) {
 
 internal object JournalSyntax {
     const val LEGACY = 0
-    const val CURRENT = 1
+    const val CURRENT = 2
+    const val TEXT_OBSERVATION = "text_observation"
 
     val plain = JournalType("plain", "Звичайний текст", JournalAccent.NEUTRAL)
 
@@ -54,12 +55,30 @@ internal object JournalSyntax {
         JournalType("reminder", "Пам’ятка", JournalAccent.TERTIARY, listOf("Пам'ятка", "m", "м")),
         JournalType("risk", "Ризик", JournalAccent.ALERT, listOf("Ризик", "risk")),
     )
-    val tools = typesV1.sortedByDescending { it.quick }
+    // Persisted "observation" is Fact. Never reinterpret its old snapshots.
+    val typesV2 = buildList {
+        for (type in typesV1) {
+            if (type.id == "observation") {
+                add(type.copy(aliases = type.aliases - "Спостереження"))
+                add(JournalType(TEXT_OBSERVATION, "Спостереження", JournalAccent.TERTIARY,
+                    listOf("Спостереження", "obs", "сп"), quick = true))
+            } else add(type)
+        }
+    }
+    val tools = typesV2.sortedByDescending { it.quick }
+    private val oldTools = typesV1.sortedByDescending { it.quick }
+    fun toolsFor(version: Int) = when (version) {
+        1 -> oldTools
+        CURRENT -> tools
+        else -> emptyList()
+    }
+    private val v2 = JournalRegistry(typesV2)
     private val v1 = JournalRegistry(typesV1)
 
     fun registry(version: Int): JournalRegistry? = when (version) {
         LEGACY -> null
         1 -> v1
+        CURRENT -> v2
         else -> throw IllegalArgumentException("Unknown journal syntax $version")
     }
 }

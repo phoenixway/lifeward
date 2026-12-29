@@ -72,7 +72,7 @@ internal data class JournalDraft(
         if (reply.sources.isEmpty() && execution == null && action == null) return blocks.any { it.content.isNotBlank() }
         val block = blocks.getOrNull(replyOrder() ?: return false) ?: return false
         return block.content.isNotBlank() && block.type.id == reply.output &&
-            (execution == null || block.type.id in setOf("outcome", "observation"))
+            (execution == null || block.type.id in setOf("outcome", "observation", JournalSyntax.TEXT_OBSERVATION))
     }
 
     fun commit(data: Workspace, mark: Boolean): Workspace {

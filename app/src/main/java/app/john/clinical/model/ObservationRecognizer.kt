@@ -110,7 +110,7 @@ internal class ObservationRecognizer(catalog: ParameterCatalog) {
             }
             val include = only == null || saved.id in only
             if (include) inspected++
-            if (block.fenced || block.type.id !in setOf("plain", "observation", "outcome")) {
+            if (block.fenced || block.type.id !in setOf("plain", "observation", JournalSyntax.TEXT_OBSERVATION, "outcome")) {
                 series = null
                 heading = null
                 continue

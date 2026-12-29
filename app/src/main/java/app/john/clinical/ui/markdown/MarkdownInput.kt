@@ -142,8 +142,8 @@ internal fun MarkdownInput(
         )
         LaunchedEffect(journalPreview) { if (journalPreview == true) cursor = -1 }
         val tools: (@Composable RowScope.() -> Unit)? =
-            if (journalSyntax != JournalSyntax.CURRENT || semanticChange == null) null else ({
-                SemanticTools(value, cursor) { type, mode -> field?.applyBlock(type, mode) }
+            if (journalSyntax == null || journalSyntax == JournalSyntax.LEGACY || semanticChange == null) null else ({
+                SemanticTools(value, cursor, journalSyntax) { type, mode -> field?.applyBlock(type, mode, journalSyntax) }
             })
         if (journalPreview != null) MarkdownToolbar(field != null, journalPreview, semanticTools = tools, toggle = {
             if (!journalPreview) field?.let {
@@ -163,10 +163,10 @@ private class MarkdownEditText(context: Context, editor: MarkwonEditor) : EditTe
     var semanticEdit: JournalEdit? = null
     var selectionChanged: ((Int, Int) -> Unit)? = null
 
-    fun applyBlock(type: JournalType, mode: BlockInput) {
+    fun applyBlock(type: JournalType, mode: BlockInput, version: Int) {
         requestFocus()
         val before = text.toString()
-        val edit = JournalEditing(before).apply(type, selectionStart, selectionEnd, mode)
+        val edit = JournalEditing(before, version).apply(type, selectionStart, selectionEnd, mode)
         if (edit == null) {
             Toast.makeText(context, "Перевірте межі виділення та розмітку коду.", Toast.LENGTH_SHORT).show()
             return

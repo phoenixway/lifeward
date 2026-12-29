@@ -53,7 +53,9 @@ internal class JournalEditing(private val source: String, private val version: I
     }
 
     fun apply(type: JournalType, start: Int, end: Int = start, mode: BlockInput = BlockInput.APPLY): JournalEdit? {
-        if (version != JournalSyntax.CURRENT || start !in 0..source.length || end !in 0..source.length) return null
+        val local = JournalSyntax.toolsFor(version).firstOrNull { it.id == type.id } ?: return null
+        if (local != type) return apply(local, start, end, mode)
+        if (start !in 0..source.length || end !in 0..source.length) return null
         val first = minOf(start, end)
         val last = maxOf(start, end)
         val current = active(first)
@@ -70,7 +72,7 @@ internal class JournalEditing(private val source: String, private val version: I
             val prefix = type.marker + eol
             val value = prefix + source.substring(from, to) + eol + "***"
             val edit = transform(listOf(Patch(from, to, value)), start, end, retired = orders) ?: return null
-            val wrapped = parseJournal(edit.text).firstOrNull { it.sourceRange.first == from } ?: return null
+            val wrapped = parseJournal(edit.text, version).firstOrNull { it.sourceRange.first == from } ?: return null
             if (wrapped.rawText != value.removeSuffix(eol + "***")) return null
             return edit.copy(start = start + prefix.length, end = end + prefix.length)
         }
@@ -101,12 +103,14 @@ internal class JournalEditing(private val source: String, private val version: I
         val value = prefix + if (guard) eol + "***" else ""
         val cursor = pos + prefix.length
         val edit = transform(listOf(Patch(pos, pos, value)), at, at) ?: return null
-        if (!plain && parseJournal(edit.text).none { it.sourceRange.first == pos + before.length && it.type == type }) return null
+        if (!plain && parseJournal(edit.text, version).none { it.sourceRange.first == pos + before.length && it.type == type }) return null
         return edit.copy(start = cursor, end = cursor)
     }
 
     fun retype(orders: Set<Int>, type: JournalType, start: Int, end: Int = start): JournalEdit? {
-        if (version != JournalSyntax.CURRENT || orders.isEmpty() || orders.any { it !in blocks.indices }) return null
+        val local = JournalSyntax.toolsFor(version).firstOrNull { it.id == type.id } ?: return null
+        if (local != type) return retype(orders, local, start, end)
+        if (orders.isEmpty() || orders.any { it !in blocks.indices }) return null
         val patches = mutableListOf<Patch>()
         val retired = mutableSetOf<Int>()
         val targets = mutableMapOf<Int, Int>()
@@ -138,7 +142,7 @@ internal class JournalEditing(private val source: String, private val version: I
                     val header = raw.afterBreak(raw.lineEnd(0))
                     patches += Patch(from, from + header, guard)
                     val body = raw.substring(header)
-                    val single = parseJournal(body).singleOrNull()
+                    val single = parseJournal(body, version).singleOrNull()
                     if (single == null) retired += i else targets[i] = guard.length + single.sourceRange.first
                     terminator(block)?.let { range ->
                         val after = source.afterBreak(range.last + 1)
@@ -176,7 +180,7 @@ internal class JournalEditing(private val source: String, private val version: I
             }
             return at + delta
         }
-        val next = parseJournal(text)
+        val next = parseJournal(text, version)
         val byStart = next.indices.associateBy { next[it].sourceRange.first }
         val origins = MutableList<Int?>(next.size) { null }
         var delta = 0

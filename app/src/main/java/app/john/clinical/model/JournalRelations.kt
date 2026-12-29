@@ -145,7 +145,7 @@ internal class JournalIndex(val data: Workspace) {
         val degree = mutableMapOf<BlockRef, Int>()
         for ((key, q) in network.quotes) {
             require(key.isNotBlank() && q.caseId in cases && q.content.isNotBlank())
-            require(JournalSyntax.typesV1.any { it.id == q.type })
+            require(JournalSyntax.typesV2.any { it.id == q.type })
             val valid = when (state(q.caseId, q)) {
                 QuoteState.DELETED -> q.lost == LostBlock.ENTRY_DELETED
                 QuoteState.MISSING -> q.lost == LostBlock.DELETED

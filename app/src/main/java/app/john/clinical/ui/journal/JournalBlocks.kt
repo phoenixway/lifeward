@@ -174,7 +174,7 @@ internal fun JournalBlocks(
                             }
                         }
                         DropdownMenu(types, { types = false }) {
-                            for (type in JournalSyntax.tools) {
+                            for (type in JournalSyntax.toolsFor(entry.syntaxVersion)) {
                                 if (type == JournalSyntax.plain || selected.all { it.type == type }) continue
                                 DropdownMenuItem(text = { Text(type.label, color = colors.accentColor(type)) }, onClick = {
                                     types = false

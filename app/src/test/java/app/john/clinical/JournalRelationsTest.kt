@@ -11,7 +11,7 @@ import org.junit.Test
 class JournalRelationsTest {
     private val empty = Workspace(cases = listOf(ClinicalCase("l", "Ліра", ""), ClinicalCase("b", "Бета", "")))
     private fun entry(id: Int, text: String, case: String = "l") =
-        JournalEntry("e$id", case, id * 1000L, "", text, syntaxVersion = JournalSyntax.CURRENT)
+        JournalEntry("e$id", case, id * 1000L, "", text, syntaxVersion = 1)
     private val lira = empty
         .saveJournalEntry(entry(1, "Факт: ЧСС 150\nФакт: ЧДР 25"))
         .saveJournalEntry(entry(2, "Інтерпретація: Активність підвищилася порівняно з попереднім оглядом."))
@@ -209,7 +209,7 @@ class JournalRelationsTest {
 
     @Test
     fun previousV3AndCorruptedLinks() {
-        val previous = export(lira).replace("\"version\":10", "\"version\":3")
+        val previous = export(lira).replace("\"version\":11", "\"version\":3")
             .replace(",\"journalNetwork\":{\"quotes\":{},\"links\":[]}", "")
         assertFalse("journalNetwork" in previous)
         assertEquals(lira, read(previous))
@@ -219,7 +219,7 @@ class JournalRelationsTest {
         for (bad in listOf(
             file.replace("\"source\":\"${edge.source}\"", "\"source\":\"absent\""),
             file.replace("\"relation\":\"interprets\"", "\"relation\":\"alien\""),
-            file.replace("\"version\":10", "\"version\":3"),
+            file.replace("\"version\":11", "\"version\":3"),
             file.replace("\"blockId\":\"${pulse.ref.blockId}\"", "\"blockId\":\"unknown\""),
         )) {
             assertNotEquals(file, bad)

@@ -108,8 +108,8 @@ class JournalIdentityTest {
         assertTrue(workspace.ids.none { it in markdown })
         for (bad in listOf(
             file.replace(workspace.ids.first(), workspace.ids.last()),
-            file.replace("\"syntaxVersion\":1", "\"syntaxVersion\":999"),
-            file.replace("\"version\":10", "\"version\":1"),
+            file.replace("\"syntaxVersion\":2", "\"syntaxVersion\":999"),
+            file.replace("\"version\":11", "\"version\":1"),
             file.replace("\"blockIds\":[", "\"blockIds\":[\"extra\","),
         )) {
             assertNotEquals(file, bad)

@@ -150,7 +150,7 @@ internal class DomainIndex(val data: Workspace) {
         for ((s, q, relation, eventId) in domain.materials) {
             require(label(s) != null && s.caseId == q.caseId && q.content.isNotBlank())
             require(keys.add(listOf(s, q.ref, relation, eventId)))
-            require(q.type in JournalSyntax.typesV1.map { it.id })
+            require(q.type in JournalSyntax.typesV2.map { it.id })
             require(when (journal.state(s.caseId, q)) {
                 QuoteState.INVALID -> false
                 QuoteState.DELETED -> q.lost == LostBlock.ENTRY_DELETED

@@ -69,7 +69,7 @@ class CaseContextTest {
             assertEquals(w,copy)
             assertEquals("Модель",copy.caseContext("a").changes.single().body)
         }
-        fun legacy(data: Workspace) = export(data).replace("\"version\":10","\"version\":9")
+        fun legacy(data: Workspace) = export(data).replace("\"version\":11","\"version\":9")
             .replace("\"pauseNote\":null,\"contextMark\":null,","")
         assertEquals(base,WorkspaceBackup.read(legacy(base).byteInputStream()))
         assertThrows(IllegalArgumentException::class.java) { WorkspaceBackup.read(legacy(w).byteInputStream()) }

@@ -88,7 +88,7 @@ internal fun ReplyBar(draft: JournalDraft, actions: JournalActions, update: (Jou
             picking = false
         }
         if (choosingTarget) JournalPage("Блок відповіді", { choosingTarget = false }) {
-            val blocks = remember(draft.entry.markdown) { parseJournal(draft.entry.markdown) }
+            val blocks = remember(draft.entry.markdown, draft.entry.syntaxVersion) { parseJournal(draft.entry.markdown, draft.entry.syntaxVersion) }
             LazyColumn {
                 items(blocks.size) { i ->
                     val block = blocks[i]
