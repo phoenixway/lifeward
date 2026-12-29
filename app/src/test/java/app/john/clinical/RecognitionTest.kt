@@ -206,6 +206,59 @@ class RecognitionTest {
         assertNull(hits("12:00 13:20 ЧДР 28").single().time)
     }
 
+    @Test fun originalMarkdownRangesAndPartialSelection() {
+        val e = entry("😀 до\r\nФакт:\r\n\\f: ЧСС 150\r\nЧСС 150\r\n***\r\nРезультат:  ЧСС 150\nЧСС 150")
+        val all = candidates(e)
+        assertEquals(4, all.size)
+        assertEquals(4, all.map { it.documentRange }.distinct().size)
+        assertTrue(all.all { e.markdown.substring(it.documentRange) == "ЧСС 150" })
+        val only = catalog.recognizer.recognize(e, setOf(all.first().source.ref.blockId))
+        assertEquals(2, only.candidates.size)
+        val ws = base.copy(journalEntries = listOf(e))
+        val checked = all.map { it.check() }
+        val saved = ws.confirmCandidates("lira", checked + checked, now)
+        assertEquals(4, saved.observations.sessions.size)
+        assertTrue(saved.observations.index.projected.isEmpty())
+    }
+
+    @Test fun rejectedAndDeferredCandidatesNeedExplicitReturn() {
+        val e = entry("ЧСС 120\nЧНК 1.5")
+        val (one, two) = candidates(e)
+        val ws = base.copy(journalEntries = listOf(e)).decide(one, true).decide(two, false)
+        reject { ws.confirmCandidates("lira", listOf(one.check())) }
+        reject { ws.confirmCandidates("lira", listOf(two.check())) }
+        val out = ByteArrayOutputStream()
+        WorkspaceBackup.write(ws, out)
+        val restored = WorkspaceBackup.read(out.toByteArray().inputStream())
+        assertEquals(ws, restored)
+        val done = restored.decide(two, null).confirmCandidates("lira", listOf(two.check()))
+        assertEquals(1, done.observations.sessions.size)
+        assertTrue(done.deleteJournalEntry("lira", "e").recognitionDecisions.isEmpty())
+    }
+
+    @Test fun unitConflictAndStaleComponentCannotSilentlyRegister() {
+        val wrong = hits("маса 38 мл").single()
+        assertEquals(MatchQuality.CONFLICT, wrong.alternatives.single().quality)
+        assertTrue(wrong.alternatives.single().inputs.isEmpty())
+        val changed = catalog.save(catalog.latest.getValue("high").copy(unit = "u"))
+        val e = entry("ат 118 65 176")
+        val stale = candidates(e, changed).single()
+        assertFalse(stale.clear)
+        reject { base.copy(journalEntries = listOf(e), catalog = changed).confirmCandidates("lira", listOf(stale.check())) }
+    }
+
+    @Test fun competingTemplatesAndFreeText() {
+        val other = Parameter("Інше", ValueKind.DECIMAL, "°C", recognition = RecognitionRules(templates = listOf("{value}°C")))
+        val cat = catalog.save(other)
+        val c = candidates(entry("38.4°C"), cat).single()
+        assertFalse(c.clear)
+        assertEquals(2, c.alternatives.size)
+        val text = Parameter("Коментар", ValueKind.TEXT, recognition = RecognitionRules(templates = listOf("опис {value}")))
+        val cat2 = catalog.save(text)
+        val value = candidates(entry("опис AbC  ОдИн 😀"), cat2).single().alternatives.single().inputs.values.single()
+        assertEquals("AbC  ОдИн 😀", value.text)
+    }
+
     @Test fun configurationAndCompatibility() {
         assertEquals(catalog, ParameterCatalog().mergeConfig(catalog.exportConfig()))
         val core = WorkspaceCodec.decode(WorkspaceCodec.encode(base))

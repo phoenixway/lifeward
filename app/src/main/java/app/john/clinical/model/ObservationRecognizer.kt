@@ -28,6 +28,7 @@ internal fun JournalEntry.recognitionEntry(): JournalEntry {
 internal data class SuggestedTime(val context: ObservationContext, val explanation: String)
 internal data class ObservationCandidate(
     val id: String, val source: BlockSnapshot, val range: IntRange, val alternatives: List<Proposal>,
+    val documentRange: IntRange,
     val time: SuggestedTime?, val warnings: List<String>, val series: String?, val document: String, val rules: String,
 ) {
     val fragment get() = source.content.substring(range)
@@ -108,12 +109,22 @@ internal class ObservationRecognizer(catalog: ParameterCatalog) {
             val source = entry.snapshot(saved)
             var fence: Fence? = null
             var offset = 0
+            // Content omits the type header and one backslash per escaped marker.
+            // Walk raw and displayed lines together instead of searching for a repeated substring.
+            var rawOffset = when (block.kind) {
+                JournalSyntaxKind.MULTILINE -> lineBreak.find(block.rawText)?.range?.last?.plus(1) ?: 0
+                else -> block.rawText.length - source.content.length
+            }
             for (raw in lineBreak.split(source.content)) {
                 check()
                 val base = offset
                 offset += raw.length
                 if (source.content.getOrNull(offset) == '\r') offset++
                 if (source.content.getOrNull(offset) == '\n') offset++
+                if (block.kind == JournalSyntaxKind.MULTILINE && block.rawText.getOrNull(rawOffset) == '\\' &&
+                    !block.rawText.startsWith(raw, rawOffset)) rawOffset++
+                val absolute = block.sourceRange.first + rawOffset
+                rawOffset += offset - base
                 val inside = fence
                 if (inside != null) {
                     if (inside.closes(raw)) fence = null
@@ -185,7 +196,8 @@ internal class ObservationRecognizer(catalog: ParameterCatalog) {
                     val choices = group.map { it.proposal }
                     val signature = choices.joinToString { it.parameter.version }
                     val key = recognitionKey("local-v1", document, saved.id, begin, end, signature)
-                    rows += ObservationCandidate(key, source, begin until end, choices, proposed, warnings,
+                    val location = (absolute + begin - base) until (absolute + end - base)
+                    rows += ObservationCandidate(key, source, begin until end, choices, location, proposed, warnings,
                         series, document, catalogKey)
                 }
             }

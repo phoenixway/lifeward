@@ -25,6 +25,7 @@ internal class RuleMatcher(catalog: ParameterCatalog) {
     val prefixes = PrefixIndex<RecognitionPattern>()
     val unprefixed = mutableListOf<RecognitionPattern>()
     val series = mutableMapOf<String, MutableList<RecognitionPattern>>()
+    private val latest = catalog.latest
     private val words = catalog.versions.mapValues { it.value.choiceWords() }
     private val units = catalog.versions.mapValues { it.value.units() }
     private val knownUnits = PrefixIndex<String>()
@@ -64,7 +65,13 @@ internal class RuleMatcher(catalog: ParameterCatalog) {
             root.kind.choices || root.kind == ValueKind.BOOLEAN -> MatchQuality.DICTIONARY
             else -> MatchQuality.ALIAS
         }
-        fun result() = RuleHit(start, pos, Proposal(root, inputs.toMap(), quality, pattern.rule, unitLabels, issue))
+        fun result(): RuleHit {
+            if (pattern.slots.any { latest[it.id]?.version != it.version }) {
+                quality = MatchQuality.CONFLICT
+                issue = "Змінилася версія компонента. Оновіть склад у словнику й повторіть аналіз."
+            }
+            return RuleHit(start, pos, Proposal(root, inputs.toMap(), quality, pattern.rule, unitLabels, issue))
+        }
         fun incomplete(reason: String): RuleHit? {
             if (pattern.prefix.isEmpty() && !inSeries || pos <= start) return null
             quality = MatchQuality.INCOMPLETE
@@ -102,7 +109,8 @@ internal class RuleMatcher(catalog: ParameterCatalog) {
                             if (other != null && prefixes.at(text, unitStart).isEmpty() &&
                                 (unitStart == pos || p.unit.isNotBlank() || knownUnits.at(text, unitStart).isNotEmpty())) {
                                 quality = MatchQuality.CONFLICT
-                                issue = "Перевірте одиницю «$other» · очікується " + p.unit.ifBlank { "без одиниці" }
+                                inputs.remove(key)
+                                issue = "Введіть значення в одиниці визначення. Перевірте одиницю «$other» · очікується " + p.unit.ifBlank { "без одиниці" }
                                 pos = unitStart + other.length
                             }
                             if (p.unit.isNotBlank()) unitLabels += p.unit + " зі словника"
@@ -116,6 +124,7 @@ internal class RuleMatcher(catalog: ParameterCatalog) {
                         if (suffix.isNotEmpty() && suffix in units.getValue(p.version)) unitLabels += suffix
                         else {
                             if (last && suffix.any { it.isLetter() || it == '°' || it == '%' }) {
+                                inputs.remove(key)
                                 issue = "Одиниця в шаблоні відрізняється від " + p.unit
                                 quality = MatchQuality.CONFLICT
                             }

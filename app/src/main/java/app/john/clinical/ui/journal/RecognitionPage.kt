@@ -35,7 +35,8 @@ private data class ReviewRow(
     val proposal get() = c.alternatives[edit.alternative]
 }
 
-private data class Scan(val rows: List<ReviewRow>, val entries: Int, val blocks: Int, val skipped: Int)
+private data class Scan(val rows: List<ReviewRow>, val entries: Int, val blocks: Int, val skipped: Int,
+    val stale: List<RecognitionEdit>)
 
 private suspend fun scan(
     data: Workspace, entries: List<JournalEntry>, blocks: Set<String>?, prefs: SharedPreferences,
@@ -58,7 +59,17 @@ private suspend fun scan(
         }
         if (i % 20 == 0) progress(i + 1)
     }
-    Scan(rows, entries.size, inspected, skipped)
+    val ids = entries.mapTo(hashSetOf()) { it.id }
+    val active = rows.mapTo(hashSetOf()) { it.c.id }
+    val stale = prefs.all.mapNotNull { (key, value) ->
+        if (!key.startsWith("recognition/") || key.removePrefix("recognition/") in active || value !is String) null
+        else Json.decodeFromString(RecognitionEdit.serializer(), value).takeIf {
+            it.entryId in ids && (blocks == null || it.blockId in blocks) &&
+                it.draft.operation !in data.observations.index.operations &&
+                it.draft.caseId == entries.firstOrNull()?.caseId
+        }
+    }
+    Scan(rows, entries.size, inspected, skipped, stale)
 }
 
 @Composable
@@ -128,9 +139,34 @@ private fun ColumnScope.ReviewResults(
     val scope = rememberCoroutineScope()
     val edits = remember { mutableStateMapOf<String, RecognitionEdit>() }
     val selection = remember { mutableStateMapOf<String, Boolean>() }
+    var stale by remember { mutableStateOf(scan.stale) }
+    var showStale by remember { mutableStateOf(false) }
+    if (stale.isNotEmpty()) TextButton(onClick = { showStale = true }) {
+        Text("Джерело або правило змінилося · попередні правки " + stale.size)
+    }
+    if (showStale) JournalPage("Попередні правки", { showStale = false }) {
+        Text("Зіставте з поточним текстом вручну. Ці правки не будуть застосовані автоматично.",
+            Modifier.padding(12.dp))
+        LazyColumn(contentPadding = PaddingValues(12.dp)) {
+            items(stale) { value ->
+                val d = value.draft
+                val source = actions.index.entries[value.entryId]
+                HorizontalDivider()
+                Text(d.preview(data.catalog))
+                Text(d.context.timeLabel() + " · " + d.context.source.label + " " + d.context.method)
+                Text((d.context.tags + d.context.comment + d.context.note).joinToString(" "))
+                if (source != null) Text(source.markdown)
+                TextButton(onClick = {
+                    prefs.edit().remove("recognition/" + d.operation).apply()
+                    stale = stale - value
+                }) { Text("Прибрати попередню правку") }
+            }
+        }
+    }
     var rejected by remember { mutableStateOf(false) }
     var parameter by remember { mutableStateOf<String?>(null) }
     var entry by remember { mutableStateOf<String?>(null) }
+    var pickEntry by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val decisions = data.recognitionDecisions
@@ -146,9 +182,10 @@ private fun ColumnScope.ReviewResults(
     }
     fun current(row: ReviewRow) = edits[row.c.id]?.let { row.copy(edit = it) } ?: row
     fun update(row: ReviewRow, value: RecognitionEdit) {
-        edits[row.c.id] = value
+        val updated = value.copy(blockId = row.c.source.ref.blockId)
+        edits[row.c.id] = updated
         selection.remove(row.c.id)
-        prefs.edit().putString(row.c.key(), value.encode()).apply()
+        prefs.edit().putString(row.c.key(), updated.encode()).apply()
         error = null
     }
     val selected = visible.filter { it.c.id in selection }.map(::current)
@@ -162,10 +199,19 @@ private fun ColumnScope.ReviewResults(
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         ObservationMenu(parameter ?: "Параметри", listOf<String?>(null) + parameters.keys,
             { name -> name?.let { "$it · " + parameters[it] } ?: "Усі параметри" }) { parameter = it; selection.clear() }
-        ObservationMenu(if (entry == null) "Записи" else "Один запис", listOf<BlockSnapshot?>(null) + groups,
-            { it?.let { q -> observationTime(q.occurredAt) + " · " + q.content.take(30) } ?: "Усі записи" }) {
-            entry = it?.ref?.entryId
-            selection.clear()
+        TextButton(onClick = { pickEntry = true }) { Text(if (entry == null) "Записи ▾" else "Один запис ▾") }
+        if (pickEntry) JournalPage("Записи зі збігами", { pickEntry = false }) {
+            TextButton(onClick = { entry = null; selection.clear(); pickEntry = false }) { Text("Усі записи") }
+            LazyColumn {
+                items(groups) { q ->
+                    Text(observationTime(q.occurredAt) + " · " + q.content.take(70),
+                        Modifier.fillMaxWidth().clickable {
+                            entry = q.ref.entryId
+                            selection.clear()
+                            pickEntry = false
+                        }.padding(12.dp))
+                }
+            }
         }
         FilterChip(rejected, { rejected = !rejected; selection.clear() }, label = { Text("Показати відхилені") })
         TextButton(onClick = repeat) { Text("Повторити аналіз") }
@@ -193,7 +239,7 @@ private fun ColumnScope.ReviewResults(
             }) { Text("Усі однозначні") }
             TextButton(onClick = { selection.clear() }) { Text("Зняти вибір") }
         }
-        Button(enabled = selected.isNotEmpty() && !busy, onClick = {
+        Button(enabled = selected.isNotEmpty() && selected.all { it.edit.draft.timeConfirmed } && !busy, onClick = {
             busy = true
             error = null
             scope.launch {
@@ -217,22 +263,41 @@ private fun ColumnScope.ReviewResults(
     }
     if (selected.isNotEmpty()) {
         fun time(at: Long?) {
-            val batch = prefs.edit()
-            for (row in selected) {
-                val d = row.edit.draft
-                val value = row.edit.copy(draft = d.copy(context = d.context.copy(observedAt = at,
-                    precision = if (at == null) TimePrecision.UNKNOWN else TimePrecision.EXACT), timeConfirmed = true))
-                edits[row.c.id] = value
-                batch.putString(row.c.key(), value.encode())
+            busy = true
+            scope.launch {
+                val updated = withContext(Dispatchers.Default) {
+                    selected.associate { row ->
+                        val d = row.edit.draft
+                        val value = row.edit.copy(blockId = row.c.source.ref.blockId,
+                            draft = d.copy(context = d.context.copy(observedAt = at,
+                                precision = if (at == null) TimePrecision.UNKNOWN else TimePrecision.EXACT),
+                                timeConfirmed = true))
+                        row.c.id to (value to value.encode())
+                    }
+                }
+                val batch = prefs.edit()
+                for ((id, pair) in updated) {
+                    edits[id] = pair.first
+                    batch.putString("recognition/" + id, pair.second)
+                }
+                batch.apply()
+                busy = false
+                error = null
             }
-            batch.apply()
-            error = null
         }
+        val missing = selected.count { !it.edit.draft.timeConfirmed }
+        if (missing > 0) Text("Уточніть час · $missing", Modifier.padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.labelMedium)
         Row(Modifier.horizontalScroll(rememberScrollState())) {
-            TextButton(onClick = { pickDateTime(context, selected.first().c.source.occurredAt, false) { time(it) } }) {
+            if (selected.all { it.c.source.occurredAt == selected.first().c.source.occurredAt }) {
+                val at = selected.first().c.source.occurredAt
+                TextButton(enabled = !busy, onClick = { time(at) }) { Text("Час запису · " + observationTime(at)) }
+            }
+
+            TextButton(enabled = !busy, onClick = { pickDateTime(context, selected.first().c.source.occurredAt, false) { time(it) } }) {
                 Text("Спільний час…")
             }
-            TextButton(onClick = { time(null) }) { Text("Час усіх невідомий") }
+            TextButton(enabled = !busy, onClick = { time(null) }) { Text("Час усіх невідомий") }
         }
     }
 }
@@ -259,10 +324,15 @@ private fun CandidateRow(
             enabled = row.clear || edit.reviewed)
         Column(Modifier.weight(1f).clickable { expanded = !expanded }.padding(vertical = 8.dp)) {
             Text((if (c.series == null) "" else "Серія · ") + p.name, style = MaterialTheme.typography.titleSmall)
-            Text(d.preview(catalog), style = MaterialTheme.typography.bodyMedium)
-            if (row.proposal.units.isNotEmpty()) Text(row.proposal.units.joinToString(), style = MaterialTheme.typography.bodySmall)
-            Text(if (d.timeConfirmed) d.context.timeLabel() else "Уточніть час",
-                style = MaterialTheme.typography.labelMedium)
+            if (row.done && session != null) {
+                Text(session.summary(catalog), style = MaterialTheme.typography.bodyMedium)
+                Text(session.current.context.timeLabel(), style = MaterialTheme.typography.labelMedium)
+            } else {
+                Text(d.preview(catalog), style = MaterialTheme.typography.bodyMedium)
+                if (row.proposal.units.isNotEmpty()) Text(row.proposal.units.joinToString(), style = MaterialTheme.typography.bodySmall)
+                Text(if (d.timeConfirmed) d.context.timeLabel() else "Уточніть час",
+                    style = MaterialTheme.typography.labelMedium)
+            }
             Text(c.fragment, maxLines = 2, color = MaterialTheme.colorScheme.primary)
         }
         if (!row.done && decision == null) TextButton(onClick = { editing = true }) { Text("Уточнити") }
@@ -276,9 +346,13 @@ private fun CandidateRow(
     }
     if (expanded) {
         Text("Запис · " + observationTime(c.source.occurredAt) + " · " + c.time?.explanation.orEmpty())
+        val markdown = actions.index.entries.getValue(c.source.ref.entryId).markdown
+        val range = c.documentRange
+        val start = (range.first - 320).coerceAtLeast(0)
+        val end = (range.last + 321).coerceAtMost(markdown.length)
         Text(buildAnnotatedString {
-            append(c.source.content)
-            addStyle(SpanStyle(color = ink, background = highlight), c.range.first, c.range.last + 1)
+            append(markdown.substring(start, end))
+            addStyle(SpanStyle(color = ink, background = highlight), range.first - start, range.last + 1 - start)
         })
     }
     Row(Modifier.horizontalScroll(rememberScrollState())) {

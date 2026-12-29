@@ -15,6 +15,7 @@ data class RecognitionDecision(val caseId: String, val entryId: String, val reje
 @Serializable
 internal data class RecognitionEdit(
     val draft: ObservationDraft, val entryId: String, val alternative: Int = 0, val reviewed: Boolean = false,
+    val blockId: String? = null,
 ) {
     fun detached() = copy(draft = draft.copy(sources = emptyList()))
     fun restore(candidate: ObservationCandidate) = copy(draft = draft.copy(sources = listOf(candidate.source))).also {
@@ -36,7 +37,10 @@ internal class RecognitionHistory(private val data: Workspace) {
     private val cache = mutableMapOf<BlockSnapshot, Prior>()
 
     fun registration(c: ObservationCandidate): Registration {
-        index.byId[c.id]?.let { return Registration(it) }
+        index.byId[c.id]?.let {
+            require(it.caseId == c.source.caseId && it.history.first().recognition != null)
+            return Registration(it)
+        }
         val prior = cache.getOrPut(c.source) {
             val old = Prior()
             for (s in index.byBlock[c.source.ref].orEmpty()) {
@@ -86,20 +90,28 @@ internal fun Workspace.confirmCandidates(
     val history = RecognitionHistory(this)
     val pending = mutableListOf<ObservationSession>()
     val ranges = mutableMapOf<BlockRef, Int>()
-    val operations = hashSetOf<String>()
+    val seen = mutableMapOf<String, ReviewedCandidate>()
     val sorted = selected.groupBy { it.candidate.source.ref }.values.flatMap { group -> group.sortedBy { it.candidate.range.first } }
     for ((c, edit) in sorted) {
         val d = edit.draft
         require(c.source.caseId == caseId && d.caseId == caseId && d.operation == c.id &&
             d.editing == null && d.base == null && d.sources == listOf(c.source))
-        if (!operations.add(c.id)) continue
+        if (c.id in seen) {
+            require(seen[c.id] == ReviewedCandidate(c, edit))
+            continue
+        }
+        seen[c.id] = ReviewedCandidate(c, edit)
         val ref = c.source.ref
         val entry = requireNotNull(journal.entries[ref.entryId]) { "Запис видалено" }
         require(documents.getOrPut(entry.id) { documentKey(entry) } == c.document &&
-            journal.current(caseId, ref) == c.source) { "Джерело змінилося. Розпізнайте повторно." }
+            journal.current(caseId, ref) == c.source && entry.markdown.substring(c.documentRange) == c.fragment) { "Джерело змінилося. Розпізнайте повторно." }
         require(c.range.first >= (ranges[ref] ?: 0) && c.range.last < c.source.content.length && !c.range.isEmpty())
         ranges[ref] = c.range.last + 1
-        if (c.id in observations.index.byId) continue
+        if (c.id in observations.index.byId) {
+            require(history.registration(c).session?.caseId == caseId)
+            continue
+        }
+        require(c.id !in recognitionDecisions) { "Спершу поверніть відкладену або відхилену пропозицію" }
         val proposal = c.alternatives[edit.alternative]
         require(c.rules == catalog.recognizer.catalogKey && c.alternatives.all { catalog.latest[it.parameter.id] == it.parameter }) {
             "Словник змінився. Розпізнайте повторно."
@@ -116,5 +128,5 @@ internal fun Workspace.confirmCandidates(
     }
     if (pending.isEmpty()) return this
     return addressed.copy(observations = ObservationBook(observations.sessions + pending),
-        recognitionDecisions = recognitionDecisions - operations)
+        recognitionDecisions = recognitionDecisions - seen.keys)
 }
