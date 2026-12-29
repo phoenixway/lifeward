@@ -19,8 +19,8 @@ internal data class ReadingPoint(
     }
 }
 
-internal data class TrendEvent(val at: Long, val kind: String, val body: String, val executionId: String? = null) {
-    val execution get() = executionId != null
+internal data class TrendEvent(val at: Long, val kind: String, val body: String, val executionId: String? = null, val assessment: Boolean = false) {
+    val execution get() = executionId != null && !assessment
 }
 
 internal class ReadingTrack(val points: List<ReadingPoint>) {
@@ -85,6 +85,19 @@ internal class CaseTrends(data: Workspace, caseId: String) {
         }
         for (execution in executions) {
             add(TrendEvent(execution.occurredAt ?: continue, "Виконано", execution.title, execution.id))
+        }
+        val validExecutions = executions.associateBy { it.id }
+        for (plan in data.domain.effects) {
+            if (plan.caseId != caseId) continue
+            val event = validExecutions[plan.executionId] ?: continue
+            for (review in plan.history) {
+                val changed = review.executionTime != event.occurredAt || review.revisions.any {
+                    data.observations.index.revisions[it]?.current?.operation != it
+                }
+                val label = if (changed) "Оцінка · джерела змінилися" else "Оцінка · час внесення"
+                add(TrendEvent(review.savedAt, label, event.title + " · " + plan.expectation +
+                    "\n" + review.verdict.label + " · " + review.note, event.id, assessment = true))
+            }
         }
         for (entry in data.journalEntries) {
             if (entry.caseId != caseId) continue

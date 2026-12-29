@@ -42,7 +42,7 @@ internal fun ActionScreen(
             Confirm("Вийти без збереження?", "Зміни заходу буде втрачено.", "Вийти", { discard = false }, back)
         }
         if (deleting) {
-            Confirm("Видалити захід?", "Захід, нотатки, виконання та зв’язки буде видалено. Записи журналу залишаться.", "Видалити", { deleting = false }) {
+            Confirm("Видалити захід?", "Захід, нотатки, виконання, очікування, оцінки та зв’язки буде видалено. Записи журналу залишаться.", "Видалити", { deleting = false }) {
                 change({ it.deleteAction(action.id) }, back)
             }
         }
@@ -66,6 +66,7 @@ internal fun ActionScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (action.cancelledAt != null) Text("План скасовано · " +
                             app.john.clinical.ui.components.formatDate(action.cancelledAt))
+                        EffectButton(journal, action.id)
                         RelatedMaterials(journal, action.subject(challenge.caseId))
                         Row {
                             if (!action.done && action.cancelledAt == null) TextButton(onClick = { register = true }) { Text("Виконати") }

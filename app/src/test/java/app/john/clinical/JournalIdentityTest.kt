@@ -109,7 +109,7 @@ class JournalIdentityTest {
         for (bad in listOf(
             file.replace(workspace.ids.first(), workspace.ids.last()),
             file.replace("\"syntaxVersion\":1", "\"syntaxVersion\":999"),
-            file.replace("\"version\":7", "\"version\":1"),
+            file.replace("\"version\":8", "\"version\":1"),
             file.replace("\"blockIds\":[", "\"blockIds\":[\"extra\","),
         )) {
             assertNotEquals(file, bad)

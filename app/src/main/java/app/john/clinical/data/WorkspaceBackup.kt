@@ -12,7 +12,7 @@ import kotlinx.serialization.json.encodeToStream
 @OptIn(ExperimentalSerializationApi::class)
 internal object WorkspaceBackup {
     private const val FORMAT = "app.john.clinical"
-    private const val VERSION = 7
+    private const val VERSION = 8
     private val json = Json { encodeDefaults = true }
 
     @Serializable
@@ -40,6 +40,7 @@ internal object WorkspaceBackup {
             require(backup.workspace.recognitionDecisions.isEmpty())
             require(backup.workspace.observations.sessions.none { s -> s.history.any { it.recognition != null } })
         }
+        if (backup.version < 8) require(backup.workspace.domain.effects.isEmpty())
         backup.workspace.validate()
         return backup.workspace
     }

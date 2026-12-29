@@ -154,6 +154,7 @@ internal fun ExecutionDetails(actions: JournalActions, event: Execution, close: 
                     (correction.previous?.let { formatDate(it) } ?: "невідомо"), style = MaterialTheme.typography.bodySmall)
             }
             SubjectButton(actions, action.subject(event.caseId))
+            EffectButton(actions, action.id, event.id)
             RelatedMaterials(actions, event.subject)
             if (event.voidedAt != null) {
                 Text("Помилкова реєстрація · " + formatDate(event.voidedAt), color = MaterialTheme.colorScheme.error)

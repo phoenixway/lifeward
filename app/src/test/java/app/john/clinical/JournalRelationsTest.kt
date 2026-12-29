@@ -209,7 +209,7 @@ class JournalRelationsTest {
 
     @Test
     fun previousV3AndCorruptedLinks() {
-        val previous = export(lira).replace("\"version\":7", "\"version\":3")
+        val previous = export(lira).replace("\"version\":8", "\"version\":3")
             .replace(",\"journalNetwork\":{\"quotes\":{},\"links\":[]}", "")
         assertFalse("journalNetwork" in previous)
         assertEquals(lira, read(previous))
@@ -219,7 +219,7 @@ class JournalRelationsTest {
         for (bad in listOf(
             file.replace("\"source\":\"${edge.source}\"", "\"source\":\"absent\""),
             file.replace("\"relation\":\"interprets\"", "\"relation\":\"alien\""),
-            file.replace("\"version\":7", "\"version\":3"),
+            file.replace("\"version\":8", "\"version\":3"),
             file.replace("\"blockId\":\"${pulse.ref.blockId}\"", "\"blockId\":\"unknown\""),
         )) {
             assertNotEquals(file, bad)

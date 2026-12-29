@@ -180,7 +180,7 @@ private fun ChallengeContent(
             BackHandler(onBack = goBack)
             when (prompt) {
                 "discard" -> Confirm("Вийти без збереження?", "Зміни виклику буде втрачено.", "Вийти", { prompt = null }, back)
-                "delete" -> Confirm("Видалити виклик?", "Буде видалено виклик, заходи, виконання, історію моделей і стратегії, зв’язки та нотатки. Записи журналу залишаться.", "Видалити", { prompt = null }) {
+                "delete" -> Confirm("Видалити виклик?", "Буде видалено виклик, заходи, виконання, очікування, оцінки, історію моделей і стратегії, зв’язки та нотатки. Записи журналу залишаться.", "Видалити", { prompt = null }) {
                     change({ it.deleteChallenge(item.id) }, back)
                 }
                 "defer" -> DeferDialog(dismiss = { prompt = null }) { until ->

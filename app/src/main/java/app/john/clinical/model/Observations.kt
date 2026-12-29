@@ -275,6 +275,7 @@ internal class ObservationIndex(rows: List<ObservationSession>) {
 
 internal fun Workspace.validateObservations() {
     catalog.validate()
+    validateEffects()
     val versions = catalog.versions
     val index = observations.index
     val journal = JournalIndex(this)

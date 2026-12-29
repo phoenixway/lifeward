@@ -110,6 +110,7 @@ private fun TrendsContent(actions: JournalActions, index: CaseTrends) {
                     onClick = { slot = n; prefs.edit().putInt("$id/slot", n).apply(); menu = false })
             }
         }
+        EffectButton(actions)
         FilterChip(eventsOnly && !unknown, { eventsOnly = !eventsOnly; unknown = false },
             label = { Text(if (eventsOnly && !unknown) "До показників" else "Події · ${events.size}") })
         if (untimed > 0) FilterChip(unknown, { unknown = !unknown }, label = { Text("Без часу · $untimed") })
@@ -168,7 +169,7 @@ private fun TrendsContent(actions: JournalActions, index: CaseTrends) {
             item { Text("Події · ${events.size}", Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.titleMedium) }
             items(events) { event ->
                 HorizontalDivider()
-                if (event.execution) TextButton(onClick = { executionId = event.executionId }) { Text("Деталі виконання") }
+                if (event.executionId != null) TextButton(onClick = { executionId = event.executionId }) { Text("Деталі виконання") }
                 Text(observationTime(event.at) + " · " + event.kind + "\n" + event.body,
                     Modifier.fillMaxWidth().clickable { locate(event.at); eventsOnly = false }.padding(vertical = 10.dp))
             }

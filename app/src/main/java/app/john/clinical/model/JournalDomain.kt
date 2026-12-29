@@ -54,6 +54,7 @@ data class JournalDomain(
     val executions: List<Execution> = emptyList(),
     val versions: List<TextVersion> = emptyList(),
     val reviews: List<TextReview> = emptyList(),
+    val effects: List<EffectPlan> = emptyList(),
 ) {
     fun latest(subject: Subject) = versions.lastOrNull { it.subject == subject }
 
@@ -68,7 +69,7 @@ data class JournalDomain(
         val old = versions.filter { belongs(it.subject) }.mapTo(hashSetOf()) { it.id }
         return copy(materials = materials.filterNot { belongs(it.subject) },
             executions = executions.filterNot { it.id in removed }, versions = versions.filterNot { it.id in old },
-            reviews = reviews.filterNot { it.versionId in old })
+            reviews = reviews.filterNot { it.versionId in old }, effects = effects.filterNot { it.actionId in actions })
     }
 
     fun removeEntry(id: String, keep: Boolean) = copy(materials = materials.mapNotNull {
@@ -221,13 +222,22 @@ internal fun Workspace.register(action: ClinicalAction, sources: List<BlockSnaps
     } })
     val event = Execution(UUID.randomUUID().toString(), caseId, action.id, action.title, occurredAt, now)
     val next = editAction(action.id) { it.copy(done = true) }
-    return next.copy(domain = domain.copy(executions = domain.executions + event))
+    val bound = domain.effects.map {
+        if (it.actionId == action.id && it.executionId == null && it.history.isEmpty())
+            it.copy(executionId = event.id) else it
+    }
+    return next.copy(domain = domain.copy(executions = domain.executions + event, effects = bound))
         .attach(event.subject, sources, Relation.EXECUTION)
 }
 
 internal fun Workspace.cancelPlan(action: ClinicalAction, now: Long = System.currentTimeMillis()): Workspace {
     require(action in actions && !action.done && action.cancelledAt == null)
-    return editAction(action.id) { it.copy(cancelledAt = now) }
+    val effects = domain.effects.map {
+        if (it.actionId == action.id && it.executionId == null && it.history.isEmpty())
+            it.copy(history = listOf(EffectAssessment(now, null, EffectVerdict.CANCELLED, "Захід скасовано", emptyList())))
+        else it
+    }
+    return editAction(action.id) { it.copy(cancelledAt = now) }.copy(domain = domain.copy(effects = effects))
 }
 
 internal fun Workspace.reopen(action: ClinicalAction): Workspace {
