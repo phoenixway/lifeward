@@ -15,12 +15,15 @@ import app.john.clinical.ui.markdown.accentColor
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun JournalFilters(
-    entries: List<JournalEntry>, filter: JournalFilter, update: (JournalFilter) -> Unit,
+    entries: List<JournalEntry>, filter: JournalFilter, interactive: Boolean? = null, toggle: () -> Unit = {}, update: (JournalFilter) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val count = remember(entries) { entries.count { it.needsReview } }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (interactive != null) FilterChip(interactive,toggle,label = {
+            Text(if (interactive) "✓ Інтерактивний" else "Інтерактивний")
+        })
         if (filter.active) TextButton(onClick = { update(JournalFilter()) }) { Text("Скинути") }
         FilterChip(filter.review, { update(filter.copy(review = !filter.review)) },
             label = { Text("До опрацювання · $count") })

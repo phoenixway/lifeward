@@ -74,7 +74,29 @@ internal fun JournalEditorHost(
         openedId = next.entry.id
     }
     val actions = JournalActions(
-        index, caseId, change, copyText, jump = { jump = it }, history = { history = it },
+        index, caseId, change, copyText, editBlock = { source, orders, type ->
+            val key = "entry/$caseId/${source.id}"
+            val draft = drafts.getString(key, null)?.let(JournalDraft.Companion::decode)
+                ?: JournalDraft(source.forEditing(), emptyMap())
+            val located = draft.locate(source, orders)
+            val editing = JournalEditing(draft.entry.markdown, draft.entry.syntaxVersion)
+            val offset = located?.minOrNull()?.let { editing.blocks[it].sourceRange.first }
+            val edit = if (type != null && offset != null)
+                editing.retype(located, type, offset) else null
+            when {
+                offset == null -> Toast.makeText(context,
+                    "У чернетці блок змінився. Перевірте текст у редакторі.", Toast.LENGTH_LONG).show()
+                type != null && edit == null -> Toast.makeText(context,
+                    "Перевірте межі блока та розмітку коду в редакторі.", Toast.LENGTH_LONG).show()
+                edit != null -> {
+                    undoType = draft
+                    drafts.edit().putString(key, draft.apply(edit, source).encode()).apply()
+                }
+            }
+            target = edit?.start ?: offset
+            browse = null
+            openedId = source.id
+        }, jump = { jump = it }, history = { history = it },
         reply = { sources, choice ->
             if (pending != null) conflict = true
             else begin(JournalDraft.continuation(sources, choice, challenge?.id))
@@ -130,29 +152,7 @@ internal fun JournalEditorHost(
         if (source != null) {
             JournalBlocks(actions, source, initialBlock, modifier, { browse = null }, copyText,
                 mark = { mark, orders -> actions.mark(source, mark, orders) },
-                edit = { orders, type ->
-                    val key = "entry/$caseId/${source.id}"
-                    val draft = drafts.getString(key, null)?.let(JournalDraft.Companion::decode)
-                        ?: JournalDraft(source.forEditing(), emptyMap())
-                    val located = draft.locate(source, orders)
-                    val editing = JournalEditing(draft.entry.markdown, draft.entry.syntaxVersion)
-                    val offset = located?.minOrNull()?.let { editing.blocks[it].sourceRange.first }
-                    val edit = if (type != null && offset != null)
-                        editing.retype(located, type, offset) else null
-                    when {
-                        offset == null -> Toast.makeText(context,
-                            "У чернетці блок змінився. Перевірте текст у редакторі.", Toast.LENGTH_LONG).show()
-                        type != null && edit == null -> Toast.makeText(context,
-                            "Перевірте межі блока та розмітку коду в редакторі.", Toast.LENGTH_LONG).show()
-                        edit != null -> {
-                            undoType = draft
-                            drafts.edit().putString(key, draft.apply(edit, source).encode()).apply()
-                        }
-                    }
-                    target = edit?.start ?: offset
-                    browse = null
-                    openedId = source.id
-                })
+                edit = { orders, type -> actions.editBlock(source, orders, type) })
         } else contentState.SaveableStateProvider("journal-parent") {
             content(actions, {
                 target = null

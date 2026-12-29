@@ -36,6 +36,7 @@ internal class JournalActions(
     val resume: (() -> Unit)?,
     val delete: (JournalEntry, Boolean) -> Unit,
     val copyHistory: (JournalEntry) -> Unit,
+    val editBlock: (JournalEntry, Set<Int>, JournalType?) -> Unit,
     val edit: (String) -> Unit,
     private val browse: (String, Int?) -> Unit,
     val mark: (JournalEntry, Boolean, Set<Int>?) -> Unit,

@@ -40,6 +40,7 @@ internal fun LazyListScope.journalRows(
     groups: Map<LocalDate, List<JournalMoment>> = journalTimeline(entries),
     stickyDates: Boolean = false,
     fragments: Map<String, List<Int>> = emptyMap(),
+    interactive: InteractiveJournal? = null,
     selectedIds: Set<String> = emptySet(),
     toggleSelection: ((String) -> Unit)? = null,
 ) {
@@ -84,7 +85,7 @@ internal fun LazyListScope.journalRows(
                 JournalRow(
                     entry, icons, Instant.ofEpochMilli(entry.occurredAt).atZone(zone).format(journalTime),
                     challengeTitle(entry), { open.edit(entry.id) }, { copy(entry) },
-                    actions = open, fragments = fragments[entry.id].orEmpty(),
+                    interactive = interactive, actions = open, fragments = fragments[entry.id].orEmpty(),
                     isSelected = entry.id in selectedIds, selecting = selectedIds.isNotEmpty(),
                     toggleSelection = toggleSelection?.let { toggle -> { toggle(entry.id) } },
                 )
@@ -104,6 +105,7 @@ private fun JournalRow(
     copy: () -> Unit,
     actions: JournalActions,
     fragments: List<Int>,
+    interactive: InteractiveJournal?,
     isSelected: Boolean,
     selecting: Boolean,
     toggleSelection: (() -> Unit)?,
@@ -136,7 +138,9 @@ private fun JournalRow(
             ).padding(horizontal = if (toggleSelection == null) 0.dp else 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (toggleSelection == null) {
+            if (interactive != null && interactive.active) {
+                interactive.Header(entry,time)
+            } else if (toggleSelection == null) {
                 TextButton(onClick = open, contentPadding = PaddingValues(end = 8.dp)) {
                     Text(time, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -163,7 +167,7 @@ private fun JournalRow(
                     if (isSelected) Icon(Icons.Default.Check, null, tint = colors.primary)
                 }
             } else {
-                TextButton(onClick = { actions.blocks(entry.id, fragments.firstOrNull()) },
+                if (interactive == null) TextButton(onClick = { actions.blocks(entry.id, fragments.firstOrNull()) },
                     contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text("Блоки" + if (entry.reviewBlocks.isNullOrEmpty()) "" else " · ${entry.reviewBlocks.size} ⚑")
                 }
@@ -201,7 +205,7 @@ private fun JournalRow(
             Text(
                 entry.title,
                 Modifier.fillMaxWidth()
-                    .then(if (toggleSelection == null) Modifier.clickable(onClick = open) else Modifier)
+                    .then(if (interactive?.active == true) Modifier.clickable { interactive.whole(entry) } else if (toggleSelection == null) Modifier.clickable(onClick = open) else Modifier)
                     .padding(bottom = 5.dp),
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
             )
@@ -223,8 +227,8 @@ private fun JournalRow(
         if (!selecting) SubjectLinks(actions, actions.index.subjects.byEntry[entry.id].orEmpty().filter {
             expanded || fragments.isEmpty() || actions.index.block(entry.caseId, it.quote.ref)?.order in fragments
         })
-        if (!selecting) EntryLinks(entry, actions, if (expanded) emptyList() else fragments)
-        MarkdownPreview(
+        if (!selecting && interactive == null) EntryLinks(entry, actions, if (expanded) emptyList() else fragments)
+        if (interactive != null) interactive.Body(entry,if (expanded) emptyList() else fragments) else MarkdownPreview(
             entry.markdown, Modifier.fillMaxWidth(), highlightTags = true,
             interactive = !selecting, journalSyntax = entry.syntaxVersion,
             visibleBlocks = if (expanded) emptyList() else fragments,

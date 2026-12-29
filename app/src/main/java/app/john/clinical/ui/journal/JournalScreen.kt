@@ -42,8 +42,11 @@ internal fun JournalScreen(
         var review by rememberSaveable { mutableStateOf(false) }
         var tag by rememberSaveable { mutableStateOf<String?>(null) }
         var hideEvents by rememberSaveable { mutableStateOf(false) }
+        var interactive by rememberSaveable(case.id) { mutableStateOf(false) }
+        val blocks = rememberInteractive(openEntry)
+        val query = if (interactive) blocks.query else ""
         val events = remember(data, case.id) { openEntry.index.subjects.projected(case.id) }
-        val projected = if (hideEvents || review || tag != null || (types.isNotEmpty() && "execution" !in types))
+        val projected = if (query.isNotBlank() || hideEvents || review || tag != null || (types.isNotEmpty() && "execution" !in types))
             emptyList() else events
         var observe by rememberSaveable { mutableStateOf(false) }
         var hideReadings by rememberSaveable { mutableStateOf(false) }
@@ -51,11 +54,11 @@ internal fun JournalScreen(
         val readings = remember(data.observations, case.id) {
             data.observations.index.projected[case.id].orEmpty()
         }
-        val shown = if (hideReadings || review || tag != null || (types.isNotEmpty() && "observation" !in types))
+        val shown = if (query.isNotBlank() || hideReadings || review || tag != null || (types.isNotEmpty() && "observation" !in types))
             emptyList() else readings
         val filter = JournalFilter(types.toSet(), review, tag)
-        val matches = remember(entries, filter) {
-            entries.mapNotNull { entry -> filter.fragments(entry)?.let { entry.id to it } }.toMap()
+        val matches = remember(entries, filter, query) {
+            entries.mapNotNull { entry -> entry.matchingBlocks(filter, query)?.let { entry.id to it } }.toMap()
         }
         val visible = remember(matches, entries) { entries.filter { it.id in matches } }
         val zone = ZoneId.systemDefault()
@@ -70,13 +73,13 @@ internal fun JournalScreen(
         var recognize by rememberSaveable(case.id) { mutableStateOf(false) }
         if (recognize) RecognitionPage(openEntry, if (selecting) selectedEntries else visible,
             choosePeriod = !selecting) { recognize = false }
-        val leave = { if (selecting) selectedIds = arrayListOf() else back() }
+        val leave = { if (interactive && blocks.active) blocks.clear() else if (selecting) selectedIds = arrayListOf() else back() }
         BackHandler(onBack = leave)
 
         Column(modifier) {
             EditorTopBar(if (selecting) "Вибрано · ${selectedEntries.size}" else "Журнал", leave) {
                 if (selecting) TextButton(onClick = { recognize = true }) { Text("Розпізнати", color = Mint) }
-                if (!selecting && (visible.isNotEmpty() || events.isNotEmpty() || readings.isNotEmpty())) {
+                if (!selecting && !blocks.active && (visible.isNotEmpty() || events.isNotEmpty() || readings.isNotEmpty())) {
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         TextButton(onClick = { menu = true }) { Text("Дії ▾", color = Mint) }
@@ -96,18 +99,22 @@ internal fun JournalScreen(
                     CopyJournalButton("Копіювати вибрані записи у Markdown") {
                         copyMarkdown(data.exportJournal(selectedEntries))
                     }
-                } else if (entries.isNotEmpty()) {
+                } else if (!blocks.active && entries.isNotEmpty()) {
                     CopyJournalButton("Копіювати журнал у Markdown") { copyMarkdown(data.exportJournal(entries)) }
                 }
             }
             openEntry.resume?.let { resume ->
                 TextButton(onClick = resume, modifier = Modifier.fillMaxWidth()) { Text("Чернетка відповіді") }
             }
-            if (!selecting && entries.isNotEmpty()) JournalFilters(entries, filter) {
+            if (!selecting && entries.isNotEmpty()) JournalFilters(entries, filter, interactive, {
+                blocks.clear()
+                interactive = !interactive
+            }) {
                 types = ArrayList(it.types)
                 review = it.review
                 tag = it.tag
             }
+            if (interactive) blocks.Search()
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                 if (visible.isEmpty() && projected.isEmpty() && shown.isEmpty()) {
                     item("empty-journal") {
@@ -119,16 +126,17 @@ internal fun JournalScreen(
                 }
                 journalRows(
                     visible, data.journalTagIcons, data::journalChallengeTitle, openEntry,
-                    fragments = matches,
+                    fragments = matches, interactive = blocks.takeIf { interactive },
                     copy = { copyMarkdown(data.exportJournalEntry(it)) },
                     groups = timeline, stickyDates = true,
                     selectedIds = activeIds,
-                    toggleSelection = { id ->
+                    toggleSelection = if (interactive) null else { id ->
                         selectedIds = ArrayList(if (id in activeIds) activeIds - id else activeIds + id)
                     },
                 )
             }
-            if (!selecting) Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            if (interactive) blocks.Controls(matches)
+            if (!selecting && !blocks.active) Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 TextButton(onClick = { observe = true }, modifier = Modifier.weight(1f)) { Text("Спостереження") }
                 FilledTonalButton(
                     onClick = addEntry,
