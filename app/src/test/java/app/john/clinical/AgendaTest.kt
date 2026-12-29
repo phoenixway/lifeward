@@ -85,7 +85,7 @@ class AgendaTest {
     }
 
     @Test fun backupCompatibility() {
-        val old = export(data).replace("\"version\":9","\"version\":8")
+        val old = export(data).replace("\"version\":10","\"version\":8")
             .replace("\"checkpointReviews\":[],","").replace(",\"returnWhen\":null","")
             .replace(",\"reviewAt\":null","")
         assertEquals(data,WorkspaceBackup.read(old.byteInputStream()))
@@ -93,6 +93,6 @@ class AgendaTest {
             .scheduleReview("a",null,50,20,true,22).editChallenge("c",24) { it.copy(returnWhen="Результат") }
         assertEquals(next,WorkspaceBackup.read(export(next).byteInputStream()))
         assertEquals(next,WorkspaceCodec.decode(WorkspaceCodec.encode(next)))
-        reject { WorkspaceBackup.read(export(next).replace("\"version\":9","\"version\":8").byteInputStream()) }
+        reject { WorkspaceBackup.read(export(next).replace("\"version\":10","\"version\":8").byteInputStream()) }
     }
 }

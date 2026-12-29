@@ -27,6 +27,8 @@ data class ClinicalCase(
     val archivedAt: Long? = null,
     val situationModel: String? = null,
     val status: CaseStatus? = null,
+    val pauseNote: PauseNote? = null,
+    val contextMark: ContextMark? = null,
     val reviewAt: Long? = null,
 ) {
     val statusLabel: String? get() = if (archivedAt != null) ARCHIVED_LABEL else status?.label

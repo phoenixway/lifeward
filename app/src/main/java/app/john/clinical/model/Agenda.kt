@@ -29,6 +29,10 @@ internal fun Workspace.scheduleReview(caseId: String, challengeId: String?, due:
 }
 
 internal fun Workspace.validateSchedule() {
+    cases.forEach { c ->
+        c.pauseNote?.let { require(it.text.isNotBlank() && it.at >= 0) }
+        c.contextMark?.let { require(it.at >= 0 && it.caseId == c.id && it.tokens.none(String::isBlank)) }
+    }
     val casesById = cases.associateBy { it.id }
     val owners = challenges.associate { it.id to it.caseId }
     require(cases.all { it.reviewAt == null || it.reviewAt >= 0 })

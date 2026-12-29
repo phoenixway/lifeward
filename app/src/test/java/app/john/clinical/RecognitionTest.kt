@@ -293,7 +293,7 @@ class RecognitionTest {
         val v6 = base.copy(catalog = ParameterCatalog(listOf(Parameter("Тип", ValueKind.INTEGER))))
         val out = ByteArrayOutputStream()
         WorkspaceBackup.write(v6, out)
-        val text = out.toString("UTF-8").replace("\"version\":9", "\"version\":6")
+        val text = out.toString("UTF-8").replace("\"version\":10", "\"version\":6")
             .replace(",\"recognition\":null","").replace(",\"recognitionDecisions\":{}","")
         assertEquals(v6, WorkspaceBackup.read(text.byteInputStream()))
     }

@@ -112,6 +112,7 @@ internal fun BoardScreen(
         CaseTopBar(case.patient, close, edit, export, openNotes, openJournal, openSituation, addEntry, observe, trends)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { CaseStatusMenu(case, change) }
+            app.john.clinical.ui.ContextButton(data, case, change, copyText, openJournal, openSituation, trends)
             app.john.clinical.ui.AgendaButton(data, case.id, change, copyText)
         }
         HorizonFilter(filter) {
