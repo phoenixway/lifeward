@@ -27,6 +27,7 @@ data class ClinicalCase(
     val archivedAt: Long? = null,
     val situationModel: String? = null,
     val status: CaseStatus? = null,
+    val reviewAt: Long? = null,
 ) {
     val statusLabel: String? get() = if (archivedAt != null) ARCHIVED_LABEL else status?.label
 
@@ -50,8 +51,10 @@ data class ClinicalChallenge(
     val reviewAt: Long? = null,
     val deferredUntil: Long? = null,
     val situationModel: String? = null,
+    val returnWhen: String? = null,
 ) {
-    fun isDeferred(now: Long) = !immediate && (deferredUntil ?: Long.MIN_VALUE) > now
+    fun isDeferred(now: Long) = !immediate && status != Status.DONE &&
+        (deferredUntil?.let { it > now } ?: (returnWhen != null))
 }
 
 @Serializable

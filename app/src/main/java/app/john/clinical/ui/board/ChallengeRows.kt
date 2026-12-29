@@ -79,7 +79,8 @@ internal fun LazyListScope.challengeRows(
                             add(item.status.label)
                             if (includeHorizon) add(item.horizon.label)
                             if (deferred) item.deferredUntil?.let { add("До ${formatDate(it)}") }
-                            else if (item.status != Status.DONE) item.reviewAt?.let {
+                            item.returnWhen?.let { add("Умова · $it") }
+                            if (item.status != Status.DONE) item.reviewAt?.let {
                                 add(if (it <= now) "Час перегляду · ${formatDate(it)}" else formatDate(it))
                             }
                         }
@@ -95,7 +96,7 @@ internal fun LazyListScope.challengeRows(
                             change({ it.editChallenge(item.id) { challenge -> challenge.copy(status = Status.PENDING) } }, {})
                         }) { Icon(Icons.Default.Refresh, "Відновити · ${item.title}") }
                         deferred -> IconButton(onClick = {
-                            change({ it.editChallenge(item.id) { challenge -> challenge.copy(deferredUntil = null) } }, {})
+                            change({ it.editChallenge(item.id) { challenge -> challenge.copy(deferredUntil = null, returnWhen = null) } }, {})
                         }) { Icon(Icons.Default.Refresh, "Повернути зараз · ${item.title}") }
                         else -> {
                             if (urgent) {

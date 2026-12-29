@@ -183,8 +183,8 @@ private fun ChallengeContent(
                 "delete" -> Confirm("Видалити виклик?", "Буде видалено виклик, заходи, виконання, очікування, оцінки, історію моделей і стратегії, зв’язки та нотатки. Записи журналу залишаться.", "Видалити", { prompt = null }) {
                     change({ it.deleteChallenge(item.id) }, back)
                 }
-                "defer" -> DeferDialog(dismiss = { prompt = null }) { until ->
-                    change({ it.editChallenge(item.id) { challenge -> challenge.copy(deferredUntil = until) } }, back)
+                "defer" -> DeferDialog(dismiss = { prompt = null }) { until, condition ->
+                    change({ it.editChallenge(item.id) { challenge -> challenge.copy(deferredUntil = until, returnWhen = condition) } }, back)
                 }
             }
             Column(modifier) {
@@ -226,7 +226,7 @@ private fun ChallengeContent(
                                         immediate = it.immediate
                                         reviewAt = it.reviewAt
                                     }, resume = {
-                                        change({ it.editChallenge(item.id) { challenge -> challenge.copy(deferredUntil = null) } }, {})
+                                        change({ it.editChallenge(item.id) { challenge -> challenge.copy(deferredUntil = null, returnWhen = null) } }, {})
                                     }, defer = { prompt = "defer" }, delete = { prompt = "delete" })
                                 }
                                 noteRows(notes, openNote)

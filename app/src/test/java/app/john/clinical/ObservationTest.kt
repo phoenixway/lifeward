@@ -221,12 +221,12 @@ class ObservationTest {
 
     @Test fun legacyBackupsAndVersionGuards() {
         val empty = Workspace(cases = listOf(patient))
-        val legacy = export(empty).replace("\"version\":8", "\"version\":5")
+        val legacy = export(empty).replace("\"version\":9", "\"version\":5")
             .replace("\"catalog\":" + export(empty).substringAfter("\"catalog\":").substringBefore("\"domain\":"), "")
         assertFalse("observations" in legacy)
         assertEquals(empty, WorkspaceBackup.read(legacy.byteInputStream()))
         assertEquals(empty, WorkspaceCodec.decode("""{"cases":[{"id":"lira","patient":"Ліра","notes":""}]}"""))
-        reject { WorkspaceBackup.read(export(base).replace("\"version\":8", "\"version\":5").byteInputStream()) }
+        reject { WorkspaceBackup.read(export(base).replace("\"version\":9", "\"version\":5").byteInputStream()) }
         val stored = base.record(draft(pulse).numbers("10"), now)
         reject { WorkspaceBackup.read(export(stored).replace("\"caseId\":\"lira\"", "\"caseId\":\"missing\"").byteInputStream()) }
     }

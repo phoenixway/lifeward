@@ -18,6 +18,7 @@ data class Workspace(
     val observations: ObservationBook = ObservationBook(),
     val domain: JournalDomain = JournalDomain(),
     val journalNetwork: JournalNetwork = JournalNetwork(),
+    val checkpointReviews: List<CheckpointReview> = emptyList(),
     val recognitionDecisions: Map<String, RecognitionDecision> = emptyMap(),
 ) {
     // One-save hint for local draft cleanup, excluded from both snapshot codecs.
@@ -85,6 +86,8 @@ data class Workspace(
                     priorityOrder = if (updated.horizon == item.horizon) item.priorityOrder
                         else nextChallengeOrder(item.caseId, updated.horizon),
                     deferredUntil = if (updated.immediate || updated.status == Status.DONE) null else updated.deferredUntil,
+                    returnWhen = if (updated.immediate || updated.status == Status.DONE) null else updated.returnWhen,
+                    reviewAt = if (updated.status == Status.DONE) null else updated.reviewAt,
                     updatedAt = now,
                 )
             }
@@ -95,6 +98,7 @@ data class Workspace(
     fun deleteChallenge(id: String): Workspace {
         val title = challenges.find { it.id == id }?.title
         return copy(
+            checkpointReviews = checkpointReviews.filterNot { it.challengeId == id },
             domain = domain.remove(id, challengeActions(id).mapTo(hashSetOf()) { it.id }),
             challenges = challenges.filterNot { it.id == id },
             actions = actions.filterNot { it.challengeId == id },

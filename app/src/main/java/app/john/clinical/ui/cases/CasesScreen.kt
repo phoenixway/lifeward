@@ -28,16 +28,20 @@ internal fun CasesScreen(
     data: Workspace,
     change: ChangeWorkspace,
     export: (ClinicalCase) -> Unit,
+    copyText: (String) -> Unit,
     newCase: () -> Unit,
     edit: (ClinicalCase) -> Unit,
     openNotes: (ClinicalCase) -> Unit,
     back: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val now = app.john.clinical.ui.agendaClock()
+    val due = remember(data, now) { data.agenda(now).filter { it.due(now) }.groupingBy { it.caseId }.eachCount() }
     LazyColumn(modifier, contentPadding = PaddingValues(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Кейси", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                app.john.clinical.ui.AgendaButton(data, null, change, copyText)
                 Button(onClick = newCase) { Icon(Icons.Default.Add, null); Text("Новий кейс") }
             }
         }
@@ -53,6 +57,7 @@ internal fun CasesScreen(
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).clickable(onClick = open).padding(10.dp)) {
                             Text(case.patient, fontWeight = FontWeight.Medium)
+                            due[case.id]?.let { Text("Настав час · $it", color = MaterialTheme.colorScheme.error) }
                             case.statusLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             if (case.id == data.activeCaseId) Text("Поточний", style = MaterialTheme.typography.labelMedium)
                         }

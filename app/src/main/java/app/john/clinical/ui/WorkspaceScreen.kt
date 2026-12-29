@@ -90,7 +90,7 @@ internal fun WorkspaceScreen(
                 )
                 casesOpen -> screenState.SaveableStateProvider("cases") {
                     CasesScreen(
-                        workspace, change, export, newCase = { caseDialog = "" },
+                        workspace, change, export, copyMarkdown, newCase = { caseDialog = "" },
                         edit = { caseDialog = it.id }, openNotes = openNotes, back = { casesOpen = false }, modifier = page,
                     )
                 }
@@ -104,7 +104,7 @@ internal fun WorkspaceScreen(
                         if (trends) TrendsPage(journal) { trends = false }
                         if (observe) ObservationHub(journal) { observe = false }
                         BoardScreen(
-                            workspace, active, change, open = { challengeId = it.id },
+                            workspace, active, change, copyMarkdown, open = { challengeId = it.id },
                             close = showCases, edit = { caseDialog = active.id }, export = { export(active) },
                             openNotes = { openNotes(active) },
                             openSituation = { situationId = active.id },

@@ -25,6 +25,7 @@ internal object WorkspaceCodec {
     private val gson = Gson()
     fun encode(workspace: Workspace): String = gson.toJson(workspace)
     fun decode(payload: String): Workspace = requireNotNull(gson.fromJson(payload, Workspace::class.java)).also {
+        it.validateSchedule()
         JournalIndex(it).validate()
         it.journalEntries.forEach { entry -> entry.validateBlocks() }
     }

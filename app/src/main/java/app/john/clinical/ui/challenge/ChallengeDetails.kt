@@ -2,6 +2,8 @@ package app.john.clinical.ui.challenge
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Warning
@@ -62,10 +64,17 @@ internal fun ChallengeDetails(
             }
             if (draft.reviewAt != null) TextButton(onClick = { edit(draft.copy(reviewAt = null)) }) { Text("Очистити") }
         }
-        val deferred = item.deferredUntil?.takeIf { item.isDeferred(System.currentTimeMillis()) }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            for (n in listOf(5, 15, 30, 60)) TextButton(onClick = {
+                edit(draft.copy(reviewAt = app.john.clinical.model.afterMinutes(System.currentTimeMillis(), n)))
+            }) { Text("+$n хв") }
+        }
+        val waiting = item.isDeferred(System.currentTimeMillis())
+        val deferred = item.deferredUntil?.takeIf { waiting }
+        item.returnWhen?.let { Text("Повернути, якщо $it") }
         if (deferred != null) Text("Відкладено до ${formatDate(deferred)}", style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            if (deferred != null) TextButton(onClick = resume) { Text("Повернути зараз") }
+            if (waiting) TextButton(onClick = resume) { Text("Повернути зараз") }
             else TextButton(
                 onClick = defer,
                 enabled = !changed && !item.immediate && item.status != Status.DONE,

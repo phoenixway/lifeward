@@ -61,6 +61,7 @@ internal fun BoardScreen(
     data: Workspace,
     case: ClinicalCase,
     change: ChangeWorkspace,
+    copyText: (String) -> Unit,
     open: (ClinicalChallenge) -> Unit,
     close: () -> Unit,
     edit: () -> Unit,
@@ -92,7 +93,7 @@ internal fun BoardScreen(
     }
     val groups = data.boardGroups(case.id, now, filter)
     val firstActions = remember(data.actions) {
-        data.actions.filter { it.cancelledAt == null }.groupBy(ClinicalAction::challengeId)
+        data.actions.filter { !it.done && it.cancelledAt == null }.groupBy(ClinicalAction::challengeId)
             .mapValues { (_, actions) -> actions.minBy(ClinicalAction::priorityOrder) }
     }
     val count = groups.immediate.size + groups.horizons.values.sumOf { it.size }
@@ -109,7 +110,10 @@ internal fun BoardScreen(
     }
     Column(modifier) {
         CaseTopBar(case.patient, close, edit, export, openNotes, openJournal, openSituation, addEntry, observe, trends)
-        CaseStatusMenu(case, change)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { CaseStatusMenu(case, change) }
+            app.john.clinical.ui.AgendaButton(data, case.id, change, copyText)
+        }
         HorizonFilter(filter) {
             filter = it
             if (it != null) horizon = it

@@ -51,6 +51,7 @@ internal typealias ChangeWorkspace = ((Workspace) -> Workspace, () -> Unit) -> U
 private fun JohnApp(model: ClinicalViewModel = viewModel()) {
     val state by model.ui.collectAsState()
     val workspace = state.workspace
+    app.john.clinical.ui.ReminderSync(workspace)
     val dark = when (workspace?.theme) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
