@@ -46,6 +46,7 @@ private fun ContextDialog(data: Workspace, case: ClinicalCase, change: ChangeWor
     JournalPage("Контекст · " + case.patient, { close() }) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             TextButton(onClick = { editing = true }) { Text(if (note == null) "+ Пам’ятка" else "Пам’ятка •") }
+            ReasoningButton(data,case,change,copyText)
             AgendaButton(data,case.id,change,copyText)
             TextButton(onClick = { close(); journal() }) { Text("Журнал") }
             TextButton(onClick = { close(); model() }) { Text("Модель") }
