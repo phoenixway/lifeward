@@ -10,6 +10,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RecognitionTest {
+    @Test fun partialMultiChoiceNeedsReview() {
+        for (separator in listOf(", ", " + ", "; ")) {
+            val partial = hits("Ознаки альфа${separator}гамма").single()
+            assertFalse(partial.clear)
+            assertEquals("sign=alpha", partial.signature())
+            assertEquals("sign=alpha+beta", hits("Ознаки альфа${separator}бета").single().signature())
+        }
+        assertEquals(listOf("sign=alpha", "pulse=150"),
+            hits("Ознаки альфа, ЧСС 150").filter { it.clear }.map { it.signature() })
+    }
+
+    @Test fun headingsStopAtParagraphsAndInterveningTimestamps() {
+        val gap = hits("14:00\nЧСС 150\n\nЧДР 28")
+        assertNotNull(gap.first().time)
+        assertNull(gap.last().time)
+        assertNull(hits("Факт:\n14:00\nЧСС 150\n***\nЧДР 28").last().time)
+        val e = entry("14:00\n14:30 ЧСС 150\nЧДР 28")
+        val only = setOf(e.blockIds!!.last())
+        val selected = catalog.recognizer.recognize(e, only, ZoneOffset.UTC)
+        assertEquals(candidates(e).last().time, selected.candidates.single().time)
+    }
+
     private val dictionary = javaClass.getResourceAsStream("/recognition-example.json")!!.bufferedReader().use { it.readText() }
     private val catalog = ParameterCatalog().mergeConfig(dictionary)
     private val now = Instant.parse("2026-12-28T15:00:00Z").toEpochMilli()

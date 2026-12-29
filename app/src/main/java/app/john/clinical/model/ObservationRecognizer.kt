@@ -44,7 +44,7 @@ internal data class ObservationCandidate(
 internal data class RecognitionResult(val blocks: Int, val candidates: List<ObservationCandidate>, val skipped: Int)
 
 private val clock = Regex("""(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?![\d:])""")
-private val relative = Regex("""(?<!\d)(\d{1,4}) (хв|хвилин|год|годин) тому\b""")
+private val relative = Regex("""(?<!\d)(\d{1,4}) (хв|хвилин|год|годин) тому(?![\p{L}\p{N}_])""")
 private val uncertain = Regex("""(?iu)(?:^|[^\p{L}])(?:не|ні|якщо|чи|хочу|очікую|повторити|ціль\p{L}*|раніше|вчора|завтра|бул[аои]?|буде|стане|через|можливо|план\p{L}*|попередн\p{L}*|версія|номер|if|not|target|yesterday|plan|previous)(?:$|[^\p{L}])|[?№]|[0-9]+[./][0-9]+[./][0-9]+""")
 private val protected = Regex("""(?i)https?://|www\.|^\s*>|[«»"\x60]|^\s*(?:~{3,})""")
 // Never start an unprefixed rule on the fractional part, range tail or unsigned part.
@@ -93,11 +93,21 @@ internal class ObservationRecognizer(catalog: ParameterCatalog) {
         var series: String? = null
         var templates = emptyList<RecognitionPattern>()
         var heading: SuggestedTime? = null
+        var previousEnd = 0
+        var headingUsed = false
         var inspected = 0
         var skipped = 0
         for (saved in entry.savedBlocks()) {
             check()
             val block = saved.block
+            // The parser omits blank lines and multiline terminators from the block list.
+            val gap = entry.markdown.substring(previousEnd, block.sourceRange.first)
+            previousEnd = block.sourceRange.last + 1
+            if (gap.isNotBlank() || lineBreak.findAll(gap).take(2).count() > 1) {
+                series = null
+                // A time heading may precede its first group by a blank line.
+                if (headingUsed || gap.isNotBlank()) heading = null
+            }
             val include = only == null || saved.id in only
             if (include) inspected++
             if (block.fenced || block.type.id !in setOf("plain", "observation", "outcome")) {
@@ -140,9 +150,14 @@ internal class ObservationRecognizer(catalog: ParameterCatalog) {
                 val line = RecognitionLine(raw)
                 val text = line.text
                 val trimmed = text.trim()
-                if (trimmed.isEmpty()) { series = null; continue }
+                if (trimmed.isEmpty()) {
+                    series = null
+                    if (headingUsed) heading = null
+                    continue
+                }
                 if (clock.matches(trimmed)) {
                     heading = suggested(trimmed, entry.occurredAt, zone)
+                    headingUsed = false
                     series = null
                     continue
                 }
@@ -163,6 +178,14 @@ internal class ObservationRecognizer(catalog: ParameterCatalog) {
                     }
                     if (hits.isEmpty()) series = null
                 }
+                val times = clock.findAll(text).count() + relative.findAll(text).count()
+                val proposed = when (times) {
+                    0 -> heading
+                    1 -> suggested(text, entry.occurredAt, zone)
+                    else -> null
+                }
+                if (times > 0) heading = null
+                if (heading != null) headingUsed = true
                 if (!include) continue
                 if (hits.isEmpty()) {
                     var attempts = 0
@@ -179,13 +202,6 @@ internal class ObservationRecognizer(catalog: ParameterCatalog) {
                     }
                     if (attempts > 32768) { skipped++; continue }
                 }
-                val times = clock.findAll(text).count() + relative.findAll(text).count()
-                val proposed = when (times) {
-                    0 -> heading
-                    1 -> suggested(text, entry.occurredAt, zone)
-                    else -> null
-                }
-                if (times > 0) heading = null
                 val warnings = buildList {
                     if (uncertain.containsMatchIn(text)) add("Перевірте заперечення, намір або порівняння")
                     if (times > 0 && proposed == null) add("Уточніть дату й час")

@@ -144,9 +144,21 @@ internal class RuleMatcher(catalog: ParameterCatalog) {
                         val value = choice.value.singleOrNull() ?: return incomplete("Синонім кількох варіантів")
                         inputs[key] = if (p.kind == ValueKind.MULTI) FieldInput(
                             options = (inputs[key]?.options.orEmpty() + value.options).distinct()) else value
-                        if (p.kind != ValueKind.MULTI || text.getOrNull(pos) !in listOf(',', ';', '+')) break
-                        val next = text.skipSpace(pos + 1)
-                        choice = option(text, next, p) ?: break
+                        if (p.kind != ValueKind.MULTI) break
+                        val separator = text.skipSpace(pos)
+                        if (text.getOrNull(separator) !in listOf(',', ';', '+')) break
+                        val next = text.skipSpace(separator + 1)
+                        val following = option(text, next, p)
+                        if (following == null) {
+                            // A new named measurement can follow a list in the same line.
+                            val newField = prefixes.at(text, next).any {
+                                val after = text.getOrNull(next + it.prefix.length)
+                                after == null || (!after.isLetter() && after != '_')
+                            }
+                            if (!newField) return incomplete("Уточніть продовження переліку · " + p.name)
+                            break
+                        }
+                        choice = following
                         pos = next
                     } while (true)
                 }
